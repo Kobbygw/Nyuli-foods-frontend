@@ -1,0 +1,353 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { usePlatformStore } from '@/lib/store';
+import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
+import { Buyer, BuyerStatus } from '@/types';
+import { ArrowLeft, Building2, ShieldCheck, Lock, Check, X, AlertTriangle, Loader2 } from 'lucide-react';
+
+export default function AdminBuyerDetailPage() {
+  const params = useParams();
+  const id = params?.id as string;
+
+  const { buyers, orders, setBuyerStatus, saveBuyerInternalNote, syncFromBackend } = usePlatformStore();
+  const { showToast } = useToast();
+
+  const storeBuyer = buyers.find((b) => b.id === id);
+  const [liveBuyer, setLiveBuyer] = useState<Buyer | null>(storeBuyer || null);
+  const [loading, setLoading] = useState(!storeBuyer);
+  const [internalNote, setInternalNote] = useState(storeBuyer?.internalNotes || '');
+  const [modalStatus, setModalStatus] = useState<BuyerStatus | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
+
+  useEffect(() => {
+    if (storeBuyer) {
+      setLiveBuyer(storeBuyer);
+      setInternalNote(storeBuyer.internalNotes || '');
+      setLoading(false);
+    } else if (id) {
+      setLoading(true);
+      api.buyers
+        .get(id)
+        .then((b) => {
+          if (b) {
+            setLiveBuyer(b);
+            setInternalNote(b.internalNotes || '');
+          }
+        })
+        .catch(() => {
+          // If direct fetch failed, try synchronizing the store
+          syncFromBackend().finally(() => setLoading(false));
+        })
+        .finally(() => setLoading(false));
+    }
+  }, [id, storeBuyer, syncFromBackend]);
+
+  const buyer = liveBuyer || storeBuyer;
+  const bOrders = orders.filter((o) => o.buyerId === buyer?.id);
+
+  if (loading) {
+    return (
+      <div className="bg-white border border-hairline rounded p-16 text-center">
+        <Loader2 className="w-6 h-6 animate-spin text-forest mx-auto mb-2" />
+        <p className="text-[14px] text-ink-secondary">Loading buyer KYC profile...</p>
+      </div>
+    );
+  }
+
+  if (!buyer) {
+    return (
+      <div className="bg-white border border-hairline rounded p-12 text-center">
+        <p className="text-[16px] font-semibold text-ink mb-2">Buyer Account Not Found</p>
+        <p className="text-[13px] text-ink-secondary mb-4">
+          No buyer profile matching ID &ldquo;{id}&rdquo; was found in the trade directory.
+        </p>
+        <Link href="/admin/buyers" className="text-forest hover:underline text-[13.5px]">
+          &larr; Return to Buyer Directory
+        </Link>
+      </div>
+    );
+  }
+
+  const handleConfirmStatus = async () => {
+    if (!modalStatus || !buyer) return;
+    setUpdatingStatus(true);
+    try {
+      await api.buyers.updateStatus(buyer.id, modalStatus, internalNote);
+      setBuyerStatus(buyer.id, modalStatus);
+      setLiveBuyer({ ...buyer, status: modalStatus });
+      showToast(`Account status updated to "${modalStatus}".`);
+      setModalStatus(null);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update account status.', 'error');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const handleSaveNote = async () => {
+    if (!buyer) return;
+    setSavingNote(true);
+    try {
+      await api.buyers.updateStatus(buyer.id, buyer.status, internalNote);
+      saveBuyerInternalNote(buyer.id, internalNote);
+      setLiveBuyer({ ...buyer, internalNotes: internalNote });
+      showToast('Internal operations note saved to database.');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save internal note.', 'error');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Link
+        href="/admin/buyers"
+        className="inline-flex items-center gap-1.5 text-[13px] text-forest font-medium hover:underline"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        <span>Back to Buyer Directory</span>
+      </Link>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: KYC Profile + Order History */}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Corporate Profile Card */}
+          <div className="bg-white border border-hairline rounded p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-hairline">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-heading font-semibold text-[20px] text-ink">{buyer.company}</h2>
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-2 py-0.5 rounded">
+                    {buyer.buyerType === 'domestic' || buyer.country === 'Ghana' ? 'Ghana Domestic' : 'International Export'}
+                  </span>
+                </div>
+                <p className="text-[13px] text-ink-secondary tabular-nums mt-0.5">
+                  Registered {buyer.registeredDate}
+                </p>
+              </div>
+              <Badge status={buyer.status} />
+            </div>
+
+            <dl className="divide-y divide-hairline text-[13.5px]">
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Contact Person</dt>
+                <dd className="col-span-2 font-medium text-ink">{buyer.contact}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Business Email</dt>
+                <dd className="col-span-2 text-ink">{buyer.email}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Phone / WhatsApp</dt>
+                <dd className="col-span-2 text-ink tabular-nums">{buyer.phone}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Country</dt>
+                <dd className="col-span-2 text-ink">{buyer.country}</dd>
+              </div>
+
+              {buyer.region && (
+                <div className="py-2.5 grid grid-cols-3">
+                  <dt className="text-ink-secondary">Ghana Region</dt>
+                  <dd className="col-span-2 text-ink">{buyer.region} Region</dd>
+                </div>
+              )}
+
+              {buyer.city && (
+                <div className="py-2.5 grid grid-cols-3">
+                  <dt className="text-ink-secondary">City / Town</dt>
+                  <dd className="col-span-2 text-ink">{buyer.city}</dd>
+                </div>
+              )}
+
+              {buyer.digitalAddress && (
+                <div className="py-2.5 grid grid-cols-3">
+                  <dt className="text-ink-secondary">GhanaPost Digital Address</dt>
+                  <dd className="col-span-2 text-forest font-mono font-medium">{buyer.digitalAddress}</dd>
+                </div>
+              )}
+
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">
+                  {buyer.buyerType === 'domestic' || buyer.country === 'Ghana' ? 'Distribution Hub' : 'Destination Port'}
+                </dt>
+                <dd className="col-span-2 text-ink font-medium">{buyer.port || 'Accra Central Cold Hub'}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Business Website</dt>
+                <dd className="col-span-2 text-ink truncate">
+                  {buyer.website ? (
+                    <a
+                      href={buyer.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-forest hover:underline"
+                    >
+                      {buyer.website}
+                    </a>
+                  ) : (
+                    '—'
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Buyer Order History */}
+          <div className="bg-white border border-hairline rounded p-6">
+            <h3 className="font-heading font-semibold text-[15.5px] text-ink mb-3">
+              Order History ({bOrders.length})
+            </h3>
+            {bOrders.length === 0 ? (
+              <p className="text-[13.5px] text-ink-secondary py-3">
+                No orders placed by this buyer account yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-hairline text-[13.5px]">
+                {bOrders.map((o) => (
+                  <div key={o.id} className="py-3 flex items-center justify-between">
+                    <div>
+                      <Link
+                        href={`/admin/orders/${o.id}`}
+                        className="font-medium text-forest hover:underline tabular-nums"
+                      >
+                        {o.id}
+                      </Link>
+                      <p className="text-[12px] text-ink-secondary">
+                        {o.product} · {o.quantity} · {o.orderDate}
+                      </p>
+                    </div>
+                    <Badge status={o.statusLabel} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Account Status Actions & Internal Notes */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Account Status Control */}
+          <div className="bg-white border border-hairline rounded p-6 space-y-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-forest" />
+              <h3 className="font-heading font-semibold text-[15.5px] text-ink">
+                Account Status Control
+              </h3>
+            </div>
+            <p className="text-[13px] text-ink-secondary">
+              Sensitive account actions require administrative confirmation.
+            </p>
+
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              {buyer.status !== 'Active' && (
+                <button
+                  type="button"
+                  onClick={() => setModalStatus('Active')}
+                  className="bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Approve &amp; Activate</span>
+                </button>
+              )}
+
+              {buyer.status === 'Pending Admin Approval' && (
+                <button
+                  type="button"
+                  onClick={() => setModalStatus('Rejected')}
+                  className="border border-red-200 text-red-700 hover:bg-red-50 text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5"
+                >
+                  <X className="w-4 h-4" />
+                  <span>Reject Application</span>
+                </button>
+              )}
+
+              {buyer.status === 'Active' && (
+                <button
+                  type="button"
+                  onClick={() => setModalStatus('Suspended')}
+                  className="border border-red-200 text-red-700 hover:bg-red-50 text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5"
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>Suspend Account</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Internal Operations Notes */}
+          <div className="bg-white border border-hairline rounded p-6">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-ink-secondary" />
+                <h3 className="font-heading font-semibold text-[15.5px] text-ink">
+                  Internal Operations Notes
+                </h3>
+              </div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider bg-offwhite border border-hairline px-2 py-0.5 rounded text-ink-secondary">
+                Admin Only
+              </span>
+            </div>
+            <p className="text-[12px] text-ink-secondary mb-3">
+              Confidential trade desk notes. These are never visible to the buyer.
+            </p>
+            <textarea
+              rows={4}
+              value={internalNote}
+              onChange={(e) => setInternalNote(e.target.value)}
+              className="input-field mb-3"
+              placeholder="Record payment terms, credit limits, or broker correspondence..."
+            />
+            <button
+              type="button"
+              disabled={savingNote}
+              onClick={handleSaveNote}
+              className="border border-forest text-forest hover:bg-forest hover:text-white text-[13px] font-medium px-4 py-1.5 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+            >
+              {savingNote && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{savingNote ? 'Saving...' : 'Save Internal Note'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Confirmation Modal */}
+      <Modal
+        isOpen={modalStatus !== null}
+        onClose={() => setModalStatus(null)}
+        title="Confirm Account Status Transition"
+      >
+        <p className="text-[14px] text-ink-secondary leading-relaxed mb-6">
+          Are you sure you want to transition <strong className="text-ink">{buyer.company}</strong> to status <strong className="text-forest">{modalStatus}</strong>?
+        </p>
+        <div className="flex justify-end gap-2.5">
+          <button
+            type="button"
+            disabled={updatingStatus}
+            onClick={() => setModalStatus(null)}
+            className="border border-hairline px-4 py-2 rounded text-[13.5px] disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={updatingStatus}
+            onClick={handleConfirmStatus}
+            className="bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium disabled:opacity-50 inline-flex items-center gap-1.5"
+          >
+            {updatingStatus && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>{updatingStatus ? 'Updating...' : 'Confirm Transition'}</span>
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

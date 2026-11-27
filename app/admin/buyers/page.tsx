@@ -1,0 +1,159 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePlatformStore } from '@/lib/store';
+import { Badge } from '@/components/ui/Badge';
+import { ArrowRight, Users, ShieldAlert, CheckCircle, PauseCircle, RefreshCw } from 'lucide-react';
+
+export default function AdminBuyersPage() {
+  const { buyers, orders, syncFromBackend } = usePlatformStore();
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    setSyncing(true);
+    syncFromBackend().finally(() => setSyncing(false));
+  }, [syncFromBackend]);
+
+  const handleManualSync = async () => {
+    setSyncing(true);
+    try {
+      await syncFromBackend();
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const total = buyers.length;
+  const active = buyers.filter((b) => b.status === 'Active').length;
+  const pending = buyers.filter((b) => b.status === 'Pending Admin Approval').length;
+  const suspended = buyers.filter((b) => b.status === 'Suspended').length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-heading font-semibold text-[22px] text-ink">Buyer Directory &amp; KYC</h2>
+          <p className="text-[14px] text-ink-secondary">
+            Review international B2B applications, verify import documentation, and manage approved buyer accounts.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleManualSync}
+          disabled={syncing}
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 border border-hairline rounded bg-white text-ink text-[13px] font-medium hover:bg-offwhite transition-colors disabled:opacity-50 shrink-0"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-ink-secondary'}`} />
+          <span>{syncing ? 'Syncing...' : 'Sync Directory'}</span>
+        </button>
+      </div>
+
+      {/* 4 Summary Stat Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-hairline rounded p-4">
+          <div className="flex items-center justify-between text-ink-secondary mb-1">
+            <span className="text-[12px]">Total Trade Accounts</span>
+            <Users className="w-4 h-4" />
+          </div>
+          <p className="font-heading font-semibold text-[22px] text-ink tabular-nums">{total}</p>
+        </div>
+
+        <div className="bg-white border border-hairline rounded p-4">
+          <div className="flex items-center justify-between text-forest mb-1">
+            <span className="text-[12px]">Active Buyers</span>
+            <CheckCircle className="w-4 h-4" />
+          </div>
+          <p className="font-heading font-semibold text-[22px] text-forest tabular-nums">{active}</p>
+        </div>
+
+        <div className="bg-white border border-hairline rounded p-4">
+          <div className="flex items-center justify-between text-[#7A5908] mb-1">
+            <span className="text-[12px]">Pending Review</span>
+            <ShieldAlert className="w-4 h-4" />
+          </div>
+          <p className="font-heading font-semibold text-[22px] text-[#7A5908] tabular-nums">{pending}</p>
+        </div>
+
+        <div className="bg-white border border-hairline rounded p-4">
+          <div className="flex items-center justify-between text-red-700 mb-1">
+            <span className="text-[12px]">Suspended</span>
+            <PauseCircle className="w-4 h-4" />
+          </div>
+          <p className="font-heading font-semibold text-[22px] text-red-700 tabular-nums">{suspended}</p>
+        </div>
+      </div>
+
+      {/* Buyers Table */}
+      <div className="bg-white border border-hairline rounded overflow-hidden">
+        {buyers.length === 0 ? (
+          <div className="py-16 text-center px-4">
+            <Users className="w-9 h-9 text-ink-secondary/40 mx-auto mb-2.5" />
+            <p className="font-semibold text-ink text-[15px]">No registered buyers found</p>
+            <p className="text-[13px] text-ink-secondary max-w-md mx-auto mt-1">
+              Applications submitted through the buyer registration desk will appear here for KYC verification.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[13.5px]">
+              <thead>
+                <tr className="bg-offwhite border-b border-hairline text-[11.5px] uppercase tracking-wider text-ink-secondary">
+                  <th className="py-3.5 px-5 font-medium">Company Name</th>
+                  <th className="py-3.5 px-4 font-medium">Contact Person</th>
+                  <th className="py-3.5 px-4 font-medium">Country</th>
+                  <th className="py-3.5 px-4 font-medium">Orders</th>
+                  <th className="py-3.5 px-4 font-medium">Account Status</th>
+                  <th className="py-3.5 px-4 font-medium">Registered</th>
+                  <th className="py-3.5 px-5 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hairline">
+                {buyers.map((b) => {
+                  const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
+                  return (
+                    <tr
+                      key={b.id}
+                      className="hover:bg-offwhite/50 transition-colors cursor-pointer"
+                    >
+                      <td className="py-3.5 px-5 font-semibold text-ink whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span>{b.company}</span>
+                          {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
+                              Ghana
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-ink-secondary">{b.contact}</td>
+                      <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap">{b.country}</td>
+                      <td className="py-3.5 px-4 text-ink-secondary tabular-nums whitespace-nowrap">
+                        {bOrderCount} order(s)
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <Badge status={b.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-ink-secondary tabular-nums whitespace-nowrap">
+                        {b.registeredDate}
+                      </td>
+                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                        <Link
+                          href={`/admin/buyers/${b.id}`}
+                          className="inline-flex items-center gap-1 text-forest font-medium hover:underline text-[13px]"
+                        >
+                          <span>Review</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

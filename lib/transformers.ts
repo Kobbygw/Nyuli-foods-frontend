@@ -1,0 +1,304 @@
+import {
+  Product,
+  Order,
+  Buyer,
+  ExportDocument,
+  MilestoneIndex,
+  OrderStatusLabel,
+  PaymentStatus,
+  ProductAvailability,
+  PackagingType,
+  DocumentType,
+  MarketType,
+  CurrencyType,
+  DeliveryMethod,
+  User,
+  UserRole,
+} from '@/types';
+
+// ==============================================================================
+// PRODUCT TRANSFORMERS
+// ==============================================================================
+
+export function resolveImageUrl(url?: string): string {
+  if (!url) return '';
+  if (url.startsWith('/static/')) {
+    const backendOrigin =
+      process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:8000';
+    return `${backendOrigin}${url}`;
+  }
+  return url;
+}
+
+export function transformProduct(raw: any): Product {
+  let galleryList: string[] = [];
+  if (Array.isArray(raw.gallery)) {
+    galleryList = raw.gallery;
+  } else if (typeof raw.gallery === 'string') {
+    try {
+      galleryList = JSON.parse(raw.gallery);
+    } catch {
+      galleryList = raw.gallery ? [raw.gallery] : [];
+    }
+  }
+
+  const primaryImage = resolveImageUrl(raw.image || raw.imageUrl || raw.image_url);
+
+  return {
+    id: raw.id || '',
+    name: raw.name || '',
+    category: raw.category || 'Frozen Produce',
+    shortDesc: raw.shortDesc ?? raw.short_desc ?? '',
+    fullDesc: raw.fullDesc ?? raw.full_desc ?? '',
+    image:
+      primaryImage ||
+      'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1000&q=85',
+    gallery: galleryList.length > 0 ? galleryList.map(resolveImageUrl) : [primaryImage || ''],
+    packaging: raw.packaging || 'Export Cartons (10kg)',
+    packagingType: (raw.packagingType ?? raw.packaging_type ?? 'Bulk Cartons') as PackagingType,
+    processingType: raw.processingType ?? raw.processing_type ?? 'Peeled & Cut',
+    moq: raw.moq || 'Confirmed per Order',
+    storage: raw.storage || 'Frozen storage throughout cold-chain handling.',
+    shelfLife: raw.shelfLife ?? raw.shelf_life ?? '24 Months at -18°C',
+    availability: (raw.availability ?? 'In Stock') as ProductAvailability,
+    priceMode: raw.priceMode ?? raw.price_mode ?? 'Request a Quote',
+    publishedBuyer: raw.publishedBuyer ?? raw.published_buyer ?? true,
+    publishedPublic: raw.publishedPublic ?? raw.published_public ?? true,
+  };
+}
+
+export function toBackendProduct(p: Partial<Product>): Record<string, any> {
+  const result: Record<string, any> = {};
+  if (p.name !== undefined) result.name = p.name;
+  if (p.category !== undefined) result.category = p.category;
+  if (p.shortDesc !== undefined) result.short_desc = p.shortDesc;
+  if (p.fullDesc !== undefined) result.full_desc = p.fullDesc;
+  if (p.image !== undefined) result.image = p.image;
+  if (p.gallery !== undefined) result.gallery = p.gallery;
+  if (p.packaging !== undefined) result.packaging = p.packaging;
+  if (p.packagingType !== undefined) result.packaging_type = p.packagingType;
+  if (p.processingType !== undefined) result.processing_type = p.processingType;
+  if (p.moq !== undefined) result.moq = p.moq;
+  if (p.storage !== undefined) result.storage = p.storage;
+  if (p.shelfLife !== undefined) result.shelf_life = p.shelfLife;
+  if (p.availability !== undefined) result.availability = p.availability;
+  if (p.priceMode !== undefined) result.price_mode = p.priceMode;
+  if (p.publishedBuyer !== undefined) result.published_buyer = p.publishedBuyer;
+  if (p.publishedPublic !== undefined) result.published_public = p.publishedPublic;
+  return result;
+}
+
+// ==============================================================================
+// ORDER TRANSFORMERS
+// ==============================================================================
+
+export function transformOrder(raw: any): Order {
+  let timelineList = [];
+  if (Array.isArray(raw.timeline)) {
+    timelineList = raw.timeline;
+  } else if (typeof raw.timeline === 'string') {
+    try {
+      timelineList = JSON.parse(raw.timeline);
+    } catch {
+      timelineList = [];
+    }
+  }
+
+  const rawLogistics = raw.logistics || {};
+
+  return {
+    id: raw.id || '',
+    buyerId: raw.buyerId ?? raw.buyer_id ?? '',
+    buyerCompany: raw.buyerCompany ?? raw.buyer_company ?? '',
+    contactName: raw.contactName ?? raw.contact_name ?? '',
+    product: raw.product || '',
+    quantity: raw.quantity || '',
+    orderDate: raw.orderDate ?? raw.order_date ?? '',
+    destination: raw.destination || '',
+    country: raw.country || '',
+    incoterm: raw.incoterm || 'CIF Port of Rotterdam',
+    marketType: (raw.marketType ?? raw.market_type ?? 'international') as MarketType,
+    currency: (raw.currency ?? 'USD') as CurrencyType,
+    region: raw.region ?? '',
+    city: raw.city ?? '',
+    digitalAddress: raw.digitalAddress ?? raw.digital_address ?? '',
+    deliveryMethod: raw.deliveryMethod ?? raw.delivery_method ?? '',
+    statusLabel: (raw.statusLabel ?? raw.status_label ?? 'Pending Confirmation') as OrderStatusLabel,
+    milestoneIndex: (raw.milestoneIndex ?? raw.milestone_index ?? 0) as MilestoneIndex,
+    paymentStatus: (raw.paymentStatus ?? raw.payment_status ?? 'Unpaid') as PaymentStatus,
+    orderTotal: raw.orderTotal ?? raw.order_total ?? 'Quote on Proforma',
+    amountPaid: raw.amountPaid ?? raw.amount_paid ?? '—',
+    balance: raw.balance ?? raw.balance ?? '100% Outstanding',
+    paymentRef: raw.paymentRef ?? raw.payment_ref ?? '',
+    paymentDate: raw.paymentDate ?? raw.payment_date ?? '',
+    logistics: {
+      carrier: rawLogistics.carrier ?? raw.carrier ?? '',
+      containerNo: rawLogistics.containerNo ?? rawLogistics.container_no ?? raw.container_no ?? '',
+      trackingRef: rawLogistics.trackingRef ?? rawLogistics.tracking_ref ?? raw.tracking_ref ?? '',
+      dispatchDate: rawLogistics.dispatchDate ?? rawLogistics.dispatch_date ?? raw.dispatch_date ?? '',
+      eta: rawLogistics.eta ?? raw.eta ?? '',
+    },
+    timeline: timelineList,
+  };
+}
+
+export function toBackendOrder(data: {
+  buyerId: string;
+  product: string;
+  quantity: string;
+  destination?: string;
+  country?: string;
+  incoterm?: string;
+  shippingNotes?: string;
+  marketType?: MarketType;
+  currency?: CurrencyType;
+  region?: string;
+  city?: string;
+  digitalAddress?: string;
+  deliveryMethod?: string;
+}): Record<string, any> {
+  return {
+    buyer_id: data.buyerId,
+    product: data.product,
+    quantity: data.quantity,
+    destination: data.destination,
+    country: data.country,
+    incoterm: data.incoterm,
+    shipping_notes: data.shippingNotes,
+    market_type: data.marketType,
+    currency: data.currency,
+    region: data.region,
+    city: data.city,
+    digital_address: data.digitalAddress,
+    delivery_method: data.deliveryMethod,
+  };
+}
+
+// ==============================================================================
+// BUYER TRANSFORMERS
+// ==============================================================================
+
+export function transformBuyer(raw: any): Buyer {
+  return {
+    id: raw.id || '',
+    company: raw.company || '',
+    contact: raw.contact || '',
+    email: raw.email || '',
+    phone: raw.phone || '',
+    country: raw.country || '',
+    port: raw.port || '',
+    website: raw.website || '',
+    buyerType: (raw.buyerType ?? raw.buyer_type ?? 'international') as MarketType,
+    region: raw.region ?? '',
+    city: raw.city ?? '',
+    digitalAddress: raw.digitalAddress ?? raw.digital_address ?? '',
+    status: raw.status || 'Pending Admin Approval',
+    registeredDate: raw.registeredDate ?? raw.registered_date ?? '',
+    internalNotes: raw.internalNotes ?? raw.internal_notes ?? '',
+  };
+}
+
+export function toBackendBuyerProfile(data: Partial<Buyer>): Record<string, any> {
+  const payload: Record<string, any> = {};
+  if (data.company !== undefined) payload.company = data.company;
+  if (data.contact !== undefined) payload.contact = data.contact;
+  if (data.phone !== undefined) payload.phone = data.phone;
+  if (data.country !== undefined) payload.country = data.country;
+  if (data.port !== undefined) payload.port = data.port;
+  if (data.website !== undefined) payload.website = data.website;
+  if (data.region !== undefined) payload.region = data.region;
+  if (data.city !== undefined) payload.city = data.city;
+  if (data.digitalAddress !== undefined) payload.digital_address = data.digitalAddress;
+  return payload;
+}
+
+// ==============================================================================
+// DOCUMENT TRANSFORMERS
+// ==============================================================================
+
+export function transformDocument(raw: any): ExportDocument {
+  return {
+    id: raw.id || '',
+    name: raw.name || '',
+    type: (raw.type || 'Other Documents') as DocumentType,
+    orderId: raw.orderId ?? raw.order_id ?? '',
+    buyerId: raw.buyerId ?? raw.buyer_id ?? '',
+    date: raw.date || '',
+    size: raw.size || '0 KB',
+    issuer: raw.issuer || 'Ministry of Food & Agriculture (PPRSD)',
+    status: raw.status || 'Official & Sealed',
+  };
+}
+
+export function toBackendDocument(data: {
+  name: string;
+  type: string;
+  orderId?: string;
+  buyerId?: string;
+  size?: string;
+  storagePath?: string;
+}): Record<string, any> {
+  return {
+    name: data.name,
+    type: data.type,
+    order_id: data.orderId,
+    buyer_id: data.buyerId,
+    size: data.size,
+    storage_path: data.storagePath,
+  };
+}
+
+// ==============================================================================
+// DELIVERY METHODS TRANSFORMERS
+// ==============================================================================
+
+export function transformDeliveryMethod(raw: any): DeliveryMethod {
+  return {
+    id: raw.id || '',
+    marketType: (raw.marketType ?? raw.market_type ?? 'domestic') as MarketType,
+    name: raw.name || '',
+    description: raw.description ?? '',
+    estimatedWindow: raw.estimatedWindow ?? raw.estimated_window ?? '',
+    feeStructure: raw.feeStructure ?? raw.fee_structure ?? '',
+    isActive: raw.isActive ?? raw.is_active ?? true,
+  };
+}
+
+export function toBackendDeliveryMethod(d: Partial<DeliveryMethod>): Record<string, any> {
+  const result: Record<string, any> = {};
+  if (d.marketType !== undefined) result.market_type = d.marketType;
+  if (d.name !== undefined) result.name = d.name;
+  if (d.description !== undefined) result.description = d.description;
+  if (d.estimatedWindow !== undefined) result.estimated_window = d.estimatedWindow;
+  if (d.feeStructure !== undefined) result.fee_structure = d.feeStructure;
+  if (d.isActive !== undefined) result.is_active = d.isActive;
+  return result;
+}
+
+// ==============================================================================
+// ADMIN USER TRANSFORMERS
+// ==============================================================================
+
+export function transformAdminUser(raw: any): User {
+  const name = raw.name || '';
+  const initials = name
+    ? name
+        .split(' ')
+        .map((n: string) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'AD';
+
+  return {
+    id: raw.id || '',
+    role: (raw.role || 'admin') as UserRole,
+    name: name,
+    email: raw.email || '',
+    company: 'NYULI Foods',
+    initials: initials,
+    buyerId: raw.buyer_id || raw.buyerId || undefined,
+    isActive: raw.is_active ?? raw.isActive ?? true,
+    createdAt: raw.created_at ?? raw.createdAt ?? '',
+  };
+}

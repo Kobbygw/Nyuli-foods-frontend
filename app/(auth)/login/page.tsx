@@ -1,0 +1,215 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { usePlatformStore } from '@/lib/store';
+import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
+import { User, UserRole } from '@/types';
+import { ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Clock } from 'lucide-react';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const { user, setUser } = usePlatformStore();
+  const { showToast } = useToast();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const [authError, setAuthError] = useState<{ message: string; isPending?: boolean } | null>(null);
+
+  // If user is already authenticated in client store, redirect automatically to their dashboard
+  useEffect(() => {
+    if (user?.id && user?.email) {
+      setIsRedirecting(true);
+      const target = user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
+      router.replace(target);
+    }
+  }, [user, router]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setAuthError(null);
+
+    try {
+      // 1. Live authentication with FastAPI backend
+      const data = await api.auth.login({ email: email.trim(), password: password.trim() });
+      
+      const initials = data.user.name
+        ? data.user.name
+            .split(' ')
+            .filter(Boolean)
+            .map((n: string) => n[0])
+            .join('')
+            .slice(0, 2)
+            .toUpperCase()
+        : data.user.email.slice(0, 2).toUpperCase();
+
+      const userObj: User = {
+        id: data.user.id,
+        role: data.user.role as UserRole,
+        name: data.user.name || data.user.email,
+        email: data.user.email,
+        company: data.user.company || (data.user.role === 'admin' ? 'NYULI Operations' : ''),
+        initials: initials || 'U',
+        buyerId: data.user.buyer_id || undefined,
+      };
+
+      if (data.access_token) {
+        localStorage.setItem('nyuli_access_token', data.access_token);
+        document.cookie = `nyuli_access_token=${data.access_token}; path=/; max-age=86400; SameSite=Lax`;
+      }
+
+      setUser(userObj);
+      document.cookie = `nyuli_session=${userObj.role}; path=/; max-age=86400; SameSite=Lax`;
+      showToast(`Signed in successfully as ${userObj.name}`);
+      
+      if (userObj.role === 'admin') {
+        router.push('/admin/dashboard');
+      } else {
+        router.push('/portal/dashboard');
+      }
+    } catch (err: any) {
+      const message =
+        err?.message || 'Authentication failed. Please verify your email and password.';
+      const isPending =
+        message.toLowerCase().includes('pending admin approval') ||
+        message.toLowerCase().includes('pending');
+      setAuthError({ message, isPending });
+      showToast(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (isRedirecting) {
+    return (
+      <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
+        <Loader2 className="w-6 h-6 animate-spin text-forest" />
+        <p className="text-[13.5px] text-ink-secondary">
+          Active session detected. Redirecting to your dashboard...
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-7">
+        <h2 className="font-heading font-semibold text-[26px] text-ink mb-1.5">
+          Welcome back
+        </h2>
+        <p className="text-[14px] text-ink-secondary">
+          Sign in to access your NYULI Foods portal.
+        </p>
+      </div>
+
+      {authError && (
+        <div
+          className={`mb-5 p-4 rounded text-[13px] border ${
+            authError.isPending
+              ? 'bg-amber-50/90 border-amber-200 text-amber-900'
+              : 'bg-red-50 border-red-200 text-red-700'
+          } flex items-start gap-3`}
+        >
+          {authError.isPending ? (
+            <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-1">
+            <p className="font-semibold text-[13.5px]">
+              {authError.isPending ? 'Application Under Review' : 'Authentication Error'}
+            </p>
+            <p className="leading-relaxed text-[12.5px]">{authError.message}</p>
+            {authError.isPending && (
+              <Link
+                href="/pending-approval"
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-forest hover:underline pt-1"
+              >
+                <span>View Application Review Details</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="block text-[13px] font-medium text-ink mb-1.5">
+            Email Address
+          </label>
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="input-field"
+            placeholder="name@company.com"
+          />
+        </div>
+
+        <div>
+          <label className="block text-[13px] font-medium text-ink mb-1.5">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="input-field pr-16"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-ink-secondary hover:text-forest flex items-center gap-1"
+            >
+              {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{showPassword ? 'Hide' : 'Show'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between text-[13px]">
+          <label className="flex items-center gap-2 text-ink-secondary cursor-pointer">
+            <input type="checkbox" defaultChecked className="accent-forest" />
+            <span>Remember me</span>
+          </label>
+          <Link
+            href="/forgot-password"
+            className="text-forest font-medium hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full bg-forest hover:bg-forest-dark text-white font-medium text-[14.5px] py-2.5 rounded transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+        >
+          {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+          <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
+        </button>
+      </form>
+
+      <div className="mt-8 pt-6 border-t border-hairline flex items-center justify-between text-[13px]">
+        <span className="text-ink-secondary">New international trade partner?</span>
+        <Link
+          href="/register"
+          className="text-forest font-medium hover:underline inline-flex items-center gap-1"
+        >
+          <span>Apply for an Account</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,448 @@
+/**
+ * NYULI Foods — Backend API Client Bridge
+ * Connects the Next.js frontend to the FastAPI / Supabase backend engine.
+ */
+
+import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User } from '@/types';
+import {
+  transformProduct,
+  toBackendProduct,
+  transformOrder,
+  toBackendOrder,
+  transformBuyer,
+  toBackendBuyerProfile,
+  transformDocument,
+  toBackendDocument,
+  transformDeliveryMethod,
+  toBackendDeliveryMethod,
+  transformAdminUser,
+} from './transformers';
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+
+async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+
+  const headers = new Headers(options.headers || {});
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  // Attach JWT Bearer token from localStorage or cookie for cross-origin API calls
+  if (typeof window !== 'undefined' && !headers.has('Authorization')) {
+    const token =
+      localStorage.getItem('nyuli_access_token') ||
+      document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('nyuli_access_token='))
+        ?.split('=')[1];
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include', // Sends HTTP-only session cookies
+  });
+
+  if (!response.ok) {
+    let errorDetail = `API Error: ${response.status} ${response.statusText}`;
+    try {
+      const errorJson = await response.json();
+      if (errorJson.detail) {
+        errorDetail = errorJson.detail;
+      }
+    } catch {
+      // Fallback to generic statusText
+    }
+    throw new Error(errorDetail);
+  }
+
+  if (response.status === 204) {
+    return null as T;
+  }
+
+  return response.json() as Promise<T>;
+}
+
+export const api = {
+  // Authentication & Identity
+  auth: {
+    login: (payload: { email: string; password: string }) =>
+      fetchAPI<{ access_token: string; user: any }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    register: (payload: {
+      email: string;
+      password: string;
+      name: string;
+      company: string;
+      country?: string;
+      port?: string;
+      phone?: string;
+      website?: string;
+      buyer_type?: string;
+      region?: string;
+      city?: string;
+      digital_address?: string;
+    }) =>
+      fetchAPI<any>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    me: () => fetchAPI<any>('/auth/me'),
+    logout: () =>
+      fetchAPI<{ message: string }>('/auth/logout', {
+        method: 'POST',
+      }),
+  },
+
+  // Produce Catalog
+  products: {
+    list: async (category?: string, publicOnly = false): Promise<Product[]> => {
+      const params = new URLSearchParams();
+      if (category && category !== 'All') params.set('category', category);
+      if (publicOnly) params.set('public_only', 'true');
+      const query = params.toString() ? `?${params.toString()}` : '';
+      const raw = await fetchAPI<any[]>(`/products${query}`);
+      return Array.isArray(raw) ? raw.map(transformProduct) : [];
+    },
+    get: async (id: string): Promise<Product> => {
+      const raw = await fetchAPI<any>(`/products/${id}`);
+      return transformProduct(raw);
+    },
+    create: async (data: Partial<Product>): Promise<Product> => {
+      const payload = toBackendProduct(data);
+      const raw = await fetchAPI<any>('/products', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return transformProduct(raw);
+    },
+    update: async (id: string, data: Partial<Product>): Promise<Product> => {
+      const payload = toBackendProduct(data);
+      const raw = await fetchAPI<any>(`/products/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      return transformProduct(raw);
+    },
+    delete: (id: string): Promise<void> =>
+      fetchAPI<void>(`/products/${id}`, {
+        method: 'DELETE',
+      }),
+  },
+
+  // Verified Buyers & KYC
+  buyers: {
+    list: async (): Promise<Buyer[]> => {
+      const raw = await fetchAPI<any[]>('/buyers');
+      return Array.isArray(raw) ? raw.map(transformBuyer) : [];
+    },
+    get: async (id: string): Promise<Buyer> => {
+      const raw = await fetchAPI<any>(`/buyers/${id}`);
+      return transformBuyer(raw);
+    },
+    updateStatus: async (id: string, status: string, internalNotes?: string): Promise<Buyer> => {
+      const raw = await fetchAPI<any>(`/buyers/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, internal_notes: internalNotes }),
+      });
+      return transformBuyer(raw);
+    },
+    updateProfile: async (id: string, data: Partial<Buyer>): Promise<Buyer> => {
+      const payload = toBackendBuyerProfile(data);
+      const raw = await fetchAPI<any>(`/buyers/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      return transformBuyer(raw);
+    },
+  },
+
+  // Consignments & Orders (Domestic & Export)
+  orders: {
+    list: async (buyerId?: string, statusLabel?: string, marketType?: string): Promise<Order[]> => {
+      const params = new URLSearchParams();
+      if (buyerId) params.set('buyer_id', buyerId);
+      if (statusLabel && statusLabel !== 'ALL') params.set('status_label', statusLabel);
+      if (marketType && marketType !== 'ALL') params.set('market_type', marketType);
+      const query = params.toString() ? `?${params.toString()}` : '';
+      const raw = await fetchAPI<any[]>(`/orders${query}`);
+      return Array.isArray(raw) ? raw.map(transformOrder) : [];
+    },
+    get: async (id: string): Promise<Order> => {
+      const raw = await fetchAPI<any>(`/orders/${id}`);
+      return transformOrder(raw);
+    },
+    create: async (data: {
+      buyerId: string;
+      product: string;
+      quantity: string;
+      destination?: string;
+      country?: string;
+      incoterm?: string;
+      shippingNotes?: string;
+      marketType?: MarketType;
+      currency?: CurrencyType;
+      region?: string;
+      city?: string;
+      digitalAddress?: string;
+      deliveryMethod?: string;
+    }): Promise<Order> => {
+      const payload = toBackendOrder(data);
+      const raw = await fetchAPI<any>('/orders', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return transformOrder(raw);
+    },
+    updateMilestone: async (
+      id: string,
+      data: {
+        milestoneIndex: number;
+        statusLabel: string;
+        location: string;
+        note: string;
+        notifyBuyer?: boolean;
+      }
+    ): Promise<Order> => {
+      const payload = {
+        milestone_index: data.milestoneIndex,
+        status_label: data.statusLabel,
+        location: data.location,
+        note: data.note,
+        notify_buyer: data.notifyBuyer ?? true,
+      };
+      const raw = await fetchAPI<any>(`/orders/${id}/milestone`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      return transformOrder(raw);
+    },
+    updateLogistics: async (
+      id: string,
+      data: Partial<LogisticsDetails>
+    ): Promise<Order> => {
+      const payload = {
+        carrier: data.carrier,
+        container_no: data.containerNo,
+        tracking_ref: data.trackingRef,
+        dispatch_date: data.dispatchDate,
+        eta: data.eta,
+      };
+      const raw = await fetchAPI<any>(`/orders/${id}/logistics`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      return transformOrder(raw);
+    },
+    updatePayment: async (
+      id: string,
+      data: {
+        paymentStatus: string;
+        paymentRef?: string;
+        paymentDate?: string;
+      }
+    ): Promise<Order> => {
+      const payload = {
+        payment_status: data.paymentStatus,
+        payment_ref: data.paymentRef,
+        payment_date: data.paymentDate,
+      };
+      const raw = await fetchAPI<any>(`/orders/${id}/payment`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      return transformOrder(raw);
+    },
+  },
+
+  // Statutory Trade Documents Vault
+  documents: {
+    list: async (orderId?: string, buyerId?: string): Promise<ExportDocument[]> => {
+      const params = new URLSearchParams();
+      if (orderId) params.set('order_id', orderId);
+      if (buyerId) params.set('buyer_id', buyerId);
+      const query = params.toString() ? `?${params.toString()}` : '';
+      const raw = await fetchAPI<any[]>(`/documents${query}`);
+      return Array.isArray(raw) ? raw.map(transformDocument) : [];
+    },
+    create: async (data: {
+      name: string;
+      type: string;
+      orderId?: string;
+      buyerId?: string;
+      size?: string;
+      storagePath?: string;
+    }): Promise<ExportDocument> => {
+      const payload = toBackendDocument(data);
+      const raw = await fetchAPI<any>('/documents', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return transformDocument(raw);
+    },
+    delete: (id: string): Promise<void> =>
+      fetchAPI<void>(`/documents/${id}`, {
+        method: 'DELETE',
+      }),
+  },
+
+  // Cold-Chain Telemetry Radar
+  telemetry: {
+    getRadar: () => fetchAPI<any[]>('/telemetry/radar'),
+    logSensorReading: (data: any) =>
+      fetchAPI<any>('/telemetry/log', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+  },
+
+  // S3 File & Document Uploads
+  upload: {
+    image: (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return fetchAPI<{ url: string; key: string; filename: string; storage: string }>(
+        '/upload/image',
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
+    },
+    document: (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return fetchAPI<{ url: string; key: string; filename: string; storage: string }>(
+        '/upload/document',
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
+    },
+  },
+
+  // Export Inquiries & Lead Generation
+  inquiries: {
+    create: (data: {
+      name: string;
+      email: string;
+      company: string;
+      country: string;
+      product: string;
+      quantity?: string;
+      unit?: string;
+      incoterm?: string;
+      message?: string;
+    }) =>
+      fetchAPI<any>('/inquiries', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    list: (statusFilter?: string) => {
+      const query = statusFilter && statusFilter !== 'ALL' ? `?status_filter=${statusFilter}` : '';
+      return fetchAPI<any[]>(`/inquiries${query}`);
+    },
+    updateStatus: (id: string, status: string) =>
+      fetchAPI<any>(`/inquiries/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+  },
+
+  // Delivery Methods & Logistics Corridors (Domestic & International)
+  deliveryMethods: {
+    list: async (marketType?: string, activeOnly = false): Promise<DeliveryMethod[]> => {
+      const params = new URLSearchParams();
+      if (marketType && marketType !== 'ALL') params.set('market_type', marketType);
+      if (activeOnly) params.set('active_only', 'true');
+      const query = params.toString() ? `?${params.toString()}` : '';
+      const raw = await fetchAPI<any[]>(`/delivery-methods${query}`);
+      return Array.isArray(raw) ? raw.map(transformDeliveryMethod) : [];
+    },
+    create: async (data: Partial<DeliveryMethod>): Promise<DeliveryMethod> => {
+      const payload = toBackendDeliveryMethod(data);
+      const raw = await fetchAPI<any>('/delivery-methods', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return transformDeliveryMethod(raw);
+    },
+    update: async (id: string, data: Partial<DeliveryMethod>): Promise<DeliveryMethod> => {
+      const payload = toBackendDeliveryMethod(data);
+      const raw = await fetchAPI<any>(`/delivery-methods/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      return transformDeliveryMethod(raw);
+    },
+    delete: async (id: string): Promise<void> => {
+      await fetchAPI<void>(`/delivery-methods/${id}`, {
+        method: 'DELETE',
+      });
+    },
+  },
+
+  // Operations & Admin Staff Personnel
+  adminUsers: {
+    list: async (): Promise<User[]> => {
+      const raw = await fetchAPI<any[]>('/admin/users');
+      return Array.isArray(raw) ? raw.map(transformAdminUser) : [];
+    },
+    create: async (data: { name: string; email: string; password: string }): Promise<User> => {
+      const raw = await fetchAPI<any>('/admin/users', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+      return transformAdminUser(raw);
+    },
+    toggleStatus: async (id: string, isActive: boolean): Promise<User> => {
+      const raw = await fetchAPI<any>(`/admin/users/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: isActive }),
+      });
+      return transformAdminUser(raw);
+    },
+    delete: async (id: string): Promise<void> => {
+      await fetchAPI<void>(`/admin/users/${id}`, {
+        method: 'DELETE',
+      });
+    },
+  },
+
+  // Landing Page CMS & Site Content
+  content: {
+    getAll: async (): Promise<Record<string, any>> => {
+      return fetchAPI<Record<string, any>>('/content');
+    },
+    getSection: async (sectionKey: string): Promise<any> => {
+      return fetchAPI<any>(`/content/${sectionKey}`);
+    },
+    updateSection: async (
+      sectionKey: string,
+      payload: {
+        title?: string;
+        subtitle?: string;
+        content_data: any;
+        is_published?: boolean;
+      }
+    ): Promise<any> => {
+      return fetchAPI<any>(`/content/${sectionKey}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
+    resetSection: async (sectionKey: string): Promise<any> => {
+      return fetchAPI<any>(`/content/${sectionKey}/reset`, {
+        method: 'POST',
+      });
+    },
+  },
+};

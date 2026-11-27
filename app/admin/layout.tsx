@@ -1,0 +1,82 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Sidebar } from '@/components/shell/Sidebar';
+import { Topbar } from '@/components/shell/Topbar';
+import { MobileDrawer } from '@/components/shell/MobileDrawer';
+import { ToastProvider } from '@/components/ui/Toast';
+import { usePathname } from 'next/navigation';
+import { usePlatformStore } from '@/lib/store';
+import { cn } from '@/lib/utils';
+
+export default function AdminPortalLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const pathname = usePathname();
+  const { sidebarCollapsed } = usePlatformStore();
+
+  const getPageTitle = (path: string): string => {
+    if (path === '/admin/dashboard') return 'Operations Dashboard';
+    if (path.startsWith('/admin/orders/')) return 'Manage Order & Logistics';
+    if (path === '/admin/orders') return 'Order Operations Registry';
+    if (path === '/admin/products/new') return 'Add New Product';
+    if (path.includes('/products/') && path.includes('/edit')) return 'Edit Product';
+    if (path === '/admin/products') return 'Product & Catalog Manager';
+    if (path.startsWith('/admin/buyers/')) return 'Buyer Profile & KYC';
+    if (path === '/admin/buyers') return 'Buyer Directory';
+    if (path === '/admin/content') return 'Corporate Content Manager';
+    if (path === '/admin/settings') return 'Trade Desk & Admin Settings';
+    if (path === '/admin/notifications') return 'Admin Alert Center';
+    return 'Admin Operations';
+  };
+
+  const getBreadcrumbs = (path: string) => {
+    const crumbs = [{ label: 'Admin Portal', href: '/admin/dashboard' }];
+    if (path === '/admin/dashboard') return [{ label: 'Admin Portal' }, { label: 'Dashboard' }];
+    if (path === '/admin/orders') return [...crumbs, { label: 'Orders & Shipments' }];
+    if (path.startsWith('/admin/orders/')) {
+      const id = path.split('/').pop();
+      return [...crumbs, { label: 'Orders', href: '/admin/orders' }, { label: id || 'Manage' }];
+    }
+    if (path === '/admin/products') return [...crumbs, { label: 'Products' }];
+    if (path === '/admin/products/new') return [...crumbs, { label: 'Products', href: '/admin/products' }, { label: 'New Product' }];
+    if (path.includes('/products/') && path.includes('/edit')) return [...crumbs, { label: 'Products', href: '/admin/products' }, { label: 'Edit' }];
+    if (path === '/admin/buyers') return [...crumbs, { label: 'Buyers' }];
+    if (path.startsWith('/admin/buyers/')) {
+      return [...crumbs, { label: 'Buyers', href: '/admin/buyers' }, { label: 'Review' }];
+    }
+    if (path === '/admin/content') return [...crumbs, { label: 'Content Manager' }];
+    if (path === '/admin/settings') return [...crumbs, { label: 'Settings' }];
+    return crumbs;
+  };
+
+  return (
+    <ToastProvider>
+      <div className="min-h-screen flex bg-offwhite text-ink">
+        <Sidebar />
+        <MobileDrawer
+          isOpen={mobileDrawerOpen}
+          onClose={() => setMobileDrawerOpen(false)}
+        />
+        <div
+          className={cn(
+            'flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out',
+            sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-[240px]'
+          )}
+        >
+          <Topbar
+            pageTitle={getPageTitle(pathname)}
+            breadcrumbs={getBreadcrumbs(pathname)}
+            onOpenMobileMenu={() => setMobileDrawerOpen(true)}
+          />
+          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+            {children}
+          </main>
+        </div>
+      </div>
+    </ToastProvider>
+  );
+}

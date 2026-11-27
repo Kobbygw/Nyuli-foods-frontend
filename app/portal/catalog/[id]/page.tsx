@@ -1,0 +1,285 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { usePlatformStore } from '@/lib/store';
+import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
+import { ArrowLeft, Check, ShoppingCart, Send } from 'lucide-react';
+
+export default function ProductDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const id = params?.id as string;
+
+  const { products, addToCart } = usePlatformStore();
+  const { showToast } = useToast();
+
+  const product = products.find((p) => p.id === id) || products[0];
+  const [selectedImg, setSelectedImg] = useState(product?.image || '');
+  const [isQuoteOpen, setIsQuoteOpen] = useState(false);
+  const [quoteQty, setQuoteQty] = useState('');
+  const [quoteNotes, setQuoteNotes] = useState('');
+
+  if (!product) {
+    return (
+      <div className="bg-white border border-hairline rounded p-12 text-center">
+        <p className="text-[16px] font-semibold text-ink mb-2">Product Not Found</p>
+        <Link href="/portal/catalog" className="text-forest hover:underline text-[13.5px]">
+          &larr; Return to Catalog
+        </Link>
+      </div>
+    );
+  }
+
+  const related = products.filter((p) => p.id !== product.id && p.publishedBuyer);
+
+  const handleAddToCart = () => {
+    addToCart(product.id);
+    showToast(`${product.name} (100 Cartons) added to order cart.`);
+  };
+
+  const handleQuoteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsQuoteOpen(false);
+    showToast(`Quotation request for ${product.name} (${quoteQty || 'Per Spec'}) submitted to Trade Desk.`);
+    setQuoteQty('');
+    setQuoteNotes('');
+  };
+
+  return (
+    <div className="space-y-6">
+      <Link
+        href="/portal/catalog"
+        className="inline-flex items-center gap-1.5 text-[13px] text-forest font-medium hover:underline"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        <span>Back to Product Catalog</span>
+      </Link>
+
+      {/* Main Product Card */}
+      <div className="bg-white border border-hairline rounded p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Gallery */}
+        <div className="lg:col-span-5 space-y-3">
+          <div className="aspect-[4/3] bg-offwhite rounded overflow-hidden border border-hairline">
+            <img
+              src={selectedImg || product.image}
+              alt={product.name}
+              className="w-full h-full object-cover transition-all duration-300"
+            />
+          </div>
+          {product.gallery && product.gallery.length > 1 && (
+            <div className="flex gap-2.5">
+              {product.gallery.map((img, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setSelectedImg(img)}
+                  className={`w-20 h-14 rounded overflow-hidden border transition-all ${
+                    (selectedImg || product.image) === img
+                      ? 'border-forest ring-2 ring-forest/20'
+                      : 'border-hairline hover:border-forest'
+                  }`}
+                >
+                  <img src={img} alt="" className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Commercial Info */}
+        <div className="lg:col-span-7 flex flex-col justify-between h-full">
+          <div>
+            <div className="flex items-center gap-2.5 mb-2">
+              <span className="text-[11.5px] font-semibold uppercase tracking-wider text-forest">
+                {product.category}
+              </span>
+              <Badge status={product.availability} />
+            </div>
+            <h2 className="font-heading font-semibold text-[26px] text-ink mb-3">
+              {product.name}
+            </h2>
+            <p className="text-[14.5px] text-ink-secondary leading-relaxed mb-6">
+              {product.fullDesc}
+            </p>
+
+            {/* Specification Matrix */}
+            <dl className="divide-y divide-hairline border-y border-hairline text-[13.5px] mb-6">
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Packaging Format</dt>
+                <dd className="col-span-2 font-medium text-ink">{product.packaging}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Minimum Order Qty</dt>
+                <dd className="col-span-2 font-medium text-ink">{product.moq}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Processing Method</dt>
+                <dd className="col-span-2 font-medium text-ink">{product.processingType}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Storage Standard</dt>
+                <dd className="col-span-2 text-ink">{product.storage}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">Shelf Life</dt>
+                <dd className="col-span-2 text-ink">{product.shelfLife}</dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Action CTAs */}
+          {product.availability === 'Out of Stock' ? (
+            <div className="bg-offwhite border border-hairline rounded p-4 text-[13.5px] text-ink-secondary flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <span>This product is currently out of stock for immediate shipment. Register your seasonal interest.</span>
+              <button
+                type="button"
+                onClick={() => setIsQuoteOpen(true)}
+                className="bg-forest text-white text-[13px] font-medium px-4 py-2 rounded shrink-0"
+              >
+                Register Interest
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="inline-flex items-center gap-2 bg-forest hover:bg-forest-dark text-white text-[14px] font-medium px-6 py-2.5 rounded transition-colors"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>Add to Order Cart</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsQuoteOpen(true)}
+                className="inline-flex items-center gap-2 border border-forest text-forest hover:bg-sage/40 text-[14px] font-medium px-6 py-2.5 rounded transition-colors"
+              >
+                <Send className="w-4 h-4" />
+                <span>Request Quotation</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Specification & Cold Chain Protocol Blocks */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="bg-white border border-hairline rounded p-6">
+          <h3 className="font-heading font-semibold text-[15.5px] text-ink mb-2">
+            Storage &amp; Cold-Chain Protocols
+          </h3>
+          <p className="text-[13.5px] text-ink-secondary leading-relaxed">
+            {product.storage} Continuous reefer monitoring maintained from blast freezing at the processing plant through to container stuffing at the Port of Tema.
+          </p>
+        </div>
+        <div className="bg-white border border-hairline rounded p-6">
+          <h3 className="font-heading font-semibold text-[15.5px] text-ink mb-2">
+            Export Documentation &amp; Compliance
+          </h3>
+          <p className="text-[13.5px] text-ink-secondary leading-relaxed">
+            Every export consignment is accompanied by a Commercial Invoice, Packing List, Phytosanitary Certificate issued by Ghana PPRSD, and Ocean Bill of Lading.
+          </p>
+        </div>
+      </div>
+
+      {/* Related Products */}
+      {related.length > 0 && (
+        <div>
+          <h3 className="font-heading font-semibold text-[16px] text-ink mb-3">
+            Related Ghanaian Agricultural Produce
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {related.map((rp) => (
+              <Link
+                key={rp.id}
+                href={`/portal/catalog/${rp.id}`}
+                className="bg-white border border-hairline hover:border-forest rounded p-4 flex items-center gap-4 transition-colors group"
+              >
+                <img
+                  src={rp.image}
+                  alt={rp.name}
+                  className="w-16 h-16 rounded object-cover shrink-0 border border-hairline"
+                />
+                <div>
+                  <p className="font-heading font-semibold text-[14.5px] text-ink group-hover:text-forest">
+                    {rp.name}
+                  </p>
+                  <p className="text-[12.5px] text-ink-secondary">{rp.packaging}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Request Quotation Modal */}
+      <Modal
+        isOpen={isQuoteOpen}
+        onClose={() => setIsQuoteOpen(false)}
+        title={`Request Quotation — ${product.name}`}
+      >
+        <form onSubmit={handleQuoteSubmit} className="space-y-4">
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">Produce</label>
+            <input type="text" readOnly value={product.name} className="input-field bg-offwhite" />
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Estimated Volume / Cartons *
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. 500 Cartons or 1x 20ft Reefer FCL"
+              value={quoteQty}
+              onChange={(e) => setQuoteQty(e.target.value)}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Destination Port *
+            </label>
+            <input
+              type="text"
+              required
+              defaultValue="Rotterdam, Netherlands"
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Packaging &amp; Blanching Notes
+            </label>
+            <textarea
+              rows={3}
+              placeholder="Cut dimensions (e.g. 12mm), private label carton specs, delivery target..."
+              value={quoteNotes}
+              onChange={(e) => setQuoteNotes(e.target.value)}
+              className="input-field"
+            />
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setIsQuoteOpen(false)}
+              className="border border-hairline px-4 py-2 rounded text-[13.5px]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium"
+            >
+              Submit Quotation Request
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

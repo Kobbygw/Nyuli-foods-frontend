@@ -1,0 +1,324 @@
+export type UserRole = 'buyer' | 'admin';
+
+export interface User {
+  id: string;
+  role: UserRole;
+  name: string;
+  email: string;
+  company: string;
+  initials: string;
+  buyerId?: string;
+  isActive?: boolean;
+  createdAt?: string;
+}
+
+export type MilestoneIndex = 0 | 1 | 2 | 3 | 4 | 5;
+
+export type MarketType = 'domestic' | 'international';
+export type CurrencyType = 'GHS' | 'USD';
+
+export interface TimelineEvent {
+  date: string;
+  time: string;
+  status: string;
+  location?: string;
+  note: string;
+}
+
+export interface LogisticsDetails {
+  carrier: string;
+  containerNo: string;
+  trackingRef: string;
+  dispatchDate: string;
+  eta: string;
+}
+
+export type PaymentStatus = 'Unpaid' | 'Deposit Paid' | 'Paid in Full';
+
+export type OrderStatusLabel =
+  | 'Pending Confirmation'
+  | 'Confirmed'
+  | 'Processing'
+  | 'Dispatched'
+  | 'In Transit'
+  | 'Delivered';
+
+export interface Order {
+  id: string;
+  buyerId: string;
+  buyerCompany: string;
+  contactName: string;
+  product: string;
+  quantity: string;
+  orderDate: string;
+  destination: string;
+  country: string;
+  incoterm?: string;
+  marketType?: MarketType;
+  currency?: CurrencyType;
+  region?: string;
+  city?: string;
+  digitalAddress?: string;
+  deliveryMethod?: string;
+  statusLabel: OrderStatusLabel;
+  milestoneIndex: MilestoneIndex;
+  paymentStatus: PaymentStatus;
+  orderTotal: string;
+  amountPaid: string;
+  balance: string;
+  paymentRef: string;
+  paymentDate: string;
+  logistics: LogisticsDetails;
+  timeline: TimelineEvent[];
+}
+
+export type ProductAvailability = 'In Stock' | 'Seasonal' | 'Out of Stock';
+
+export type PackagingType = 'Bulk Cartons' | 'Custom Packaging';
+
+export interface Product {
+  id: string;
+  name: string;
+  category: string;
+  shortDesc: string;
+  fullDesc: string;
+  image: string;
+  gallery: string[];
+  packaging: string;
+  packagingType: PackagingType;
+  processingType: string;
+  moq: string;
+  storage: string;
+  shelfLife: string;
+  availability: ProductAvailability;
+  priceMode: string;
+  publishedBuyer: boolean;
+  publishedPublic: boolean;
+}
+
+export type BuyerStatus =
+  | 'Active'
+  | 'Pending Admin Approval'
+  | 'Suspended'
+  | 'Rejected';
+
+export interface Buyer {
+  id: string;
+  company: string;
+  contact: string;
+  email: string;
+  phone: string;
+  country: string;
+  port: string;
+  website: string;
+  buyerType?: MarketType;
+  region?: string;
+  city?: string;
+  digitalAddress?: string;
+  status: BuyerStatus;
+  registeredDate: string;
+  internalNotes: string;
+}
+
+export type DocumentType =
+  | 'Proforma Invoice'
+  | 'Commercial Invoice'
+  | 'Packing List'
+  | 'Phytosanitary Certificate'
+  | 'Bill of Lading'
+  | 'Air Waybill'
+  | 'Other Documents';
+
+export interface ExportDocument {
+  id: string;
+  name: string;
+  type: DocumentType;
+  orderId: string;
+  buyerId: string;
+  date: string;
+  size?: string;
+  issuer?: string;
+  status?: 'Official & Sealed' | 'Customs Cleared' | 'Verified' | 'Proforma' | 'Draft';
+  certificateNo?: string;
+}
+
+export interface Notification {
+  id: string;
+  role: UserRole;
+  title: string;
+  desc: string;
+  time: string;
+  read: boolean;
+  route: string;
+}
+
+export interface CartItem {
+  productId: string;
+  name: string;
+  unit: string;
+  qty: number;
+  priceLabel: string;
+}
+
+export interface ActivityLogItem {
+  text: string;
+  time: string;
+}
+
+export interface SustainabilityUpdate {
+  id: string;
+  title: string;
+  desc: string;
+  status: 'Published' | 'Draft';
+  date: string;
+}
+
+export interface Certification {
+  id: string;
+  title: string;
+  category: string;
+  issueDate: string;
+  expiryDate: string;
+  status: 'Active' | 'In Progress' | 'Expired';
+  published: boolean;
+}
+
+export interface Inquiry {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  country: string;
+  product: string;
+  quantity?: string;
+  unit?: string;
+  incoterm?: string;
+  message?: string;
+  status: string;
+  created_at?: string;
+}
+
+export interface CMSState {
+  activeSection: string;
+  heroHeading: string;
+  heroDesc: string;
+  heroCta: string;
+  sustainabilityUpdates: SustainabilityUpdate[];
+  certifications: Certification[];
+}
+
+export const emptyUser: User = {
+  id: '',
+  role: 'buyer',
+  name: '',
+  email: '',
+  company: '',
+  initials: '',
+};
+
+export const defaultCMSState: CMSState = {
+  activeSection: 'homepage',
+  heroHeading: 'Ghanaian Produce for Local and Global Markets.',
+  heroDesc:
+    'Processed and cold-chained at origin in Ghana. Delivering premium produce to domestic businesses and international importers.',
+  heroCta: 'Request an Export Quotation',
+  sustainabilityUpdates: [],
+  certifications: [],
+};
+
+export interface DeliveryMethod {
+  id: string;
+  marketType: MarketType;
+  name: string;
+  description: string;
+  estimatedWindow?: string;
+  feeStructure?: string;
+  isActive: boolean;
+}
+
+export interface HeroContent {
+  eyebrow: string;
+  headline: string;
+  description: string;
+  primaryCtaText: string;
+  primaryCtaLink: string;
+  secondaryCtaText: string;
+  secondaryCtaLink: string;
+  highlights: string[];
+}
+
+export interface SeasonalCropItem {
+  id: string;
+  crop: string;
+  category: string;
+  belt: string;
+  window: string;
+  status: string;
+  badge: string;
+  indicator: string;
+  description: string;
+  specs: string;
+  isActive: boolean;
+}
+
+export interface OperationalPillarItem {
+  id: string;
+  number: string;
+  title: string;
+  tag: string;
+  description: string;
+}
+
+export interface InfrastructureMetric {
+  value: string;
+  label: string;
+  subtext: string;
+}
+
+export interface InfrastructureContent {
+  headline: string;
+  description: string;
+  facilityStory: string;
+  metrics: InfrastructureMetric[];
+}
+
+export interface SustainabilityInitiative {
+  title: string;
+  desc: string;
+}
+
+export interface SustainabilityContent {
+  headline: string;
+  description: string;
+  farmerCount: string;
+  spoilageReduction: string;
+  initiatives: SustainabilityInitiative[];
+}
+
+export interface CertificationItem {
+  id: string;
+  authority: string;
+  fullName: string;
+  scope: string;
+  status: string;
+  statusType: string;
+  isPublished: boolean;
+}
+
+export interface ContactInfoContent {
+  phone: string;
+  phoneWhatsApp: string;
+  email: string;
+  supportEmail: string;
+  processingPlantAddress: string;
+  coastalHubAddress: string;
+}
+
+export interface SiteSectionResponse {
+  key: string;
+  title: string;
+  subtitle: string;
+  content_data: any;
+  is_published: boolean;
+  updated_at: string;
+}
