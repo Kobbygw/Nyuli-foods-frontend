@@ -6,8 +6,9 @@ import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { Product, ProductAvailability } from '@/types';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, Save, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import { ImageUpload } from '@/components/ui/ImageUpload';
+import { Modal } from '@/components/ui/Modal';
 
 export interface ProductFormProps {
   product?: Product;
@@ -15,8 +16,11 @@ export interface ProductFormProps {
 
 export function ProductForm({ product }: ProductFormProps) {
   const router = useRouter();
-  const { saveProduct } = usePlatformStore();
+  const { saveProduct, deleteProduct } = usePlatformStore();
   const { showToast } = useToast();
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const [name, setName] = useState(product?.name || '');
   const [category, setCategory] = useState(product?.category || 'Frozen Produce');
@@ -60,6 +64,20 @@ export function ProductForm({ product }: ProductFormProps) {
 
     showToast(product ? 'Product specifications updated.' : 'New product published.');
     router.push('/admin/products');
+  };
+
+  const handleDelete = async () => {
+    if (!product?.id) return;
+    setDeleting(true);
+    try {
+      await deleteProduct(product.id);
+      showToast(`Product "${product.name}" has been removed from catalog.`);
+      router.push('/admin/products');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete product', 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -247,7 +265,17 @@ export function ProductForm({ product }: ProductFormProps) {
           </label>
         </div>
 
-        <div className="flex gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {product && (
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(true)}
+              className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200/80 px-4 py-2 rounded text-[13.5px] font-medium transition-colors cursor-pointer mr-auto"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Delete Product</span>
+            </button>
+          )}
           <Link
             href="/admin/products"
             className="border border-hairline hover:border-ink px-4 py-2 rounded text-[13.5px]"
@@ -256,13 +284,68 @@ export function ProductForm({ product }: ProductFormProps) {
           </Link>
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium transition-colors shadow-xs cursor-pointer"
           >
             <Save className="w-4 h-4" />
             <span>{product ? 'Save Changes' : 'Publish Product'}</span>
           </button>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {product && (
+        <Modal
+          isOpen={showDeleteModal}
+          onClose={() => !deleting && setShowDeleteModal(false)}
+          title="Delete Produce SKU"
+          maxWidth="sm"
+        >
+          <div className="p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-heading font-semibold text-[16px] text-ink">
+                  Confirm Deletion
+                </h4>
+                <p className="text-[13px] text-ink-muted mt-1 leading-relaxed">
+                  Are you sure you want to delete <strong className="text-ink font-semibold">&ldquo;{product.name}&rdquo;</strong>? This action removes the SKU from the catalog, public website, and authenticated buyer portal.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-hairline flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setShowDeleteModal(false)}
+                className="px-4 py-2 text-[13px] font-medium border border-hairline rounded hover:bg-offwhite text-ink transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDelete}
+                className="px-4 py-2 text-[13px] font-medium bg-red-600 hover:bg-red-700 text-white rounded transition-colors inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Product</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </form>
   );
 }

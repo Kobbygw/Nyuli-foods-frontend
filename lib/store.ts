@@ -54,6 +54,7 @@ interface PlatformStore {
   // Products
   products: Product[];
   saveProduct: (productData: Partial<Product> & { id?: string }) => void;
+  deleteProduct: (productId: string) => Promise<void>;
   toggleProductPublish: (productId: string, field: 'publishedBuyer' | 'publishedPublic') => void;
 
   // Buyers
@@ -273,6 +274,16 @@ export const usePlatformStore = create<PlatformStore>()(
           .catch((err) => {
             console.warn('Backend product creation failed (using local store):', err);
           });
+      },
+      deleteProduct: async (productId) => {
+        set((state) => ({
+          products: state.products.filter((p) => p.id !== productId),
+        }));
+        try {
+          await api.products.delete(productId);
+        } catch (err) {
+          console.warn('Backend product deletion note (removed from local store):', err);
+        }
       },
       toggleProductPublish: (productId, field) =>
         set((state) => ({
