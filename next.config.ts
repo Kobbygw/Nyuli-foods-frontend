@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+const backendBaseUrl =
+  (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/api\/v1\/?$/, "");
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -8,7 +11,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/static/:path*",
-        destination: "http://localhost:8000/static/:path*",
+        destination: `${backendBaseUrl}/static/:path*`,
       },
     ];
   },
