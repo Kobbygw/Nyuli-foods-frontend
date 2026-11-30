@@ -33,6 +33,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { INCOTERMS } from '@/lib/constants';
+import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import {
   DEFAULT_HERO_CONTENT,
   DEFAULT_OPERATIONAL_PILLARS,
@@ -338,7 +339,7 @@ export default function HomePage() {
               <div className="group bg-white border border-hairline rounded overflow-hidden hover-lift reveal delay-200">
                 <div className="aspect-[16/10] overflow-hidden relative bg-[#EAECE6]">
                   <img
-                    src="https://images.unsplash.com/photo-1592982537447-6f2a6a0c7c18?auto=format&fit=crop&w=1200&q=85"
+                    src="https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=1200&q=85"
                     alt="Ghanaian farmers cultivating and harvesting produce"
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
@@ -538,9 +539,13 @@ export default function HomePage() {
                   >
                     <div className="aspect-[16/10] bg-offwhite overflow-hidden relative">
                       <img
-                        src={p.image}
+                        src={p.image || DEFAULT_PRODUCT_IMAGE}
                         alt={p.name}
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+                        }}
                       />
                       <div className="absolute top-2.5 left-2.5">
                         <Badge status={p.availability} />
