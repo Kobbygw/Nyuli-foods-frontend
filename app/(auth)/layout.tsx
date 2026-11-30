@@ -10,7 +10,7 @@ export default function AuthLayout({
 }) {
   return (
     <ToastProvider>
-      <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-white">
+      <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-white w-full max-w-full overflow-x-clip">
         {/* Left Editorial Image Panel - Fixed / Non-scrollable on desktop */}
         <div className="relative lg:col-span-5 bg-forest-dark text-white flex flex-col justify-between p-6 sm:p-12 overflow-hidden min-h-[180px] sm:min-h-[240px] lg:h-screen lg:sticky lg:top-0">
           <img

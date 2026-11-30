@@ -56,7 +56,7 @@ export default function BuyerPortalLayout({
 
   return (
     <ToastProvider>
-      <div className="min-h-screen flex bg-offwhite text-ink">
+      <div className="min-h-screen flex bg-offwhite text-ink w-full max-w-full overflow-x-clip">
         <Sidebar />
         <MobileDrawer
           isOpen={mobileDrawerOpen}
@@ -64,7 +64,7 @@ export default function BuyerPortalLayout({
         />
         <div
           className={cn(
-            'flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out',
+            'flex-1 flex flex-col min-w-0 w-full max-w-full overflow-x-clip transition-all duration-300 ease-in-out',
             sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-[240px]'
           )}
         >
@@ -73,7 +73,7 @@ export default function BuyerPortalLayout({
             breadcrumbs={getBreadcrumbs(pathname)}
             onOpenMobileMenu={() => setMobileDrawerOpen(true)}
           />
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+          <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto overflow-x-clip">
             {children}
           </main>
         </div>

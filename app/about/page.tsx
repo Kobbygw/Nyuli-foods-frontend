@@ -8,10 +8,10 @@ import { Shield, CheckCircle2, ArrowRight, Anchor, Globe, Award, Sparkles } from
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-white text-ink flex flex-col">
+    <div className="min-h-screen bg-white text-ink flex flex-col w-full max-w-full overflow-x-clip">
       <PublicHeader />
 
-      <main className="flex-1">
+      <main className="flex-1 w-full max-w-full overflow-x-clip">
         {/* Page Hero */}
         <section className="relative min-h-[500px] lg:min-h-[560px] flex items-center bg-forest-dark text-white overflow-hidden pt-28 pb-16 sm:py-20 lg:py-26">
           <img

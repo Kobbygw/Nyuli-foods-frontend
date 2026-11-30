@@ -28,17 +28,36 @@
 }
 
 /* Base Enterprise Styles */
+html {
+  touch-action: pan-y;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+  width: 100%;
+  max-width: 100%;
+}
+
 html,
 body {
+  position: relative;
   background-color: var(--color-offwhite);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Smooth momentum scrolling for mobile scroll containers */
-.overflow-x-auto,
+.overflow-x-auto {
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
 .overflow-y-auto {
   -webkit-overflow-scrolling: touch;
 }
@@ -330,6 +349,18 @@ h4,
 }
 .delay-500 {
   transition-delay: 500ms;
+}
+
+@media (max-width: 768px) {
+  /* On mobile touch devices, neutralize horizontal translations in reveal animations to prevent viewport stretching */
+  .reveal-left,
+  .reveal-right {
+    transform: translateY(16px);
+  }
+  .reveal-left.visible,
+  .reveal-right.visible {
+    transform: translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

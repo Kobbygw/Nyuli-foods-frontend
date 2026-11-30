@@ -93,10 +93,10 @@ export default function ProductsPublicPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-ink flex flex-col">
+    <div className="min-h-screen bg-white text-ink flex flex-col w-full max-w-full overflow-x-clip">
       <PublicHeader />
 
-      <main className="flex-1">
+      <main className="flex-1 w-full max-w-full overflow-x-clip">
         {/* Page Hero */}
         <section className="relative min-h-[480px] lg:min-h-[520px] flex items-center bg-forest-dark text-white overflow-hidden pt-28 pb-16 sm:py-18 lg:py-24">
           <img

@@ -188,10 +188,10 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-ink selection:bg-forest selection:text-white flex flex-col">
+    <div className="min-h-screen bg-white text-ink selection:bg-forest selection:text-white flex flex-col w-full max-w-full overflow-x-clip">
       <PublicHeader />
 
-      <main className="flex-1">
+      <main className="flex-1 w-full max-w-full overflow-x-clip">
         {/* A. Hero Section */}
         <section className="relative min-h-[560px] lg:min-h-[620px] flex items-center bg-forest-dark text-white overflow-hidden pt-28 pb-16 sm:py-20 lg:py-26">
           {/* Fading Background Photos Slideshow */}
@@ -639,20 +639,20 @@ export default function HomePage() {
                 </Link>
               </div>
 
-              <div className="lg:col-span-6 grid grid-cols-2 gap-4 reveal-right">
+              <div className="lg:col-span-6 grid grid-cols-2 gap-3 sm:gap-4 reveal-right">
                 {(infrastructure.metrics && infrastructure.metrics.length > 0
                   ? infrastructure.metrics
                   : DEFAULT_INFRASTRUCTURE.metrics
                 ).map((m: any, idx: number) => (
-                  <div key={idx} className="bg-white border border-hairline rounded p-5 hover-lift">
-                    <p className="font-heading font-semibold text-[28px] text-forest tabular-nums">
+                  <div key={idx} className="bg-white border border-hairline rounded-xl p-3.5 sm:p-5 hover-lift">
+                    <p className="font-heading font-semibold text-[22px] sm:text-[28px] text-forest tabular-nums">
                       {m.value}
                     </p>
-                    <p className="text-[13px] text-ink-muted mt-1 leading-snug">
+                    <p className="text-[12px] sm:text-[13px] text-ink-muted mt-1 leading-snug">
                       {m.label}
                     </p>
                     {m.subtext && (
-                      <p className="text-[11px] text-ink-subtle mt-0.5">
+                      <p className="text-[10.5px] sm:text-[11px] text-ink-subtle mt-0.5 truncate">
                         {m.subtext}
                       </p>
                     )}
