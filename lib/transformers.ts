@@ -24,7 +24,7 @@ export const DEFAULT_PRODUCT_IMAGE =
   'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&fit=crop&w=600&q=85';
 
 export function resolveImageUrl(url?: string): string {
-  if (!url || !url.trim()) return DEFAULT_PRODUCT_IMAGE;
+  if (!url || !url.trim()) return '';
 
   const rawUrl = url.trim();
   const backendOrigin = (
@@ -75,7 +75,7 @@ export function transformProduct(raw: any): Product {
   }
 
   const primaryImage = resolveImageUrl(raw.image || raw.imageUrl || raw.image_url);
-  const resolvedGallery = galleryList.map((g) => resolveImageUrl(g));
+  const resolvedGallery = galleryList.map((g) => resolveImageUrl(g)).filter(Boolean);
 
   return {
     id: raw.id || '',
@@ -83,10 +83,8 @@ export function transformProduct(raw: any): Product {
     category: raw.category || 'Frozen Produce',
     shortDesc: raw.shortDesc ?? raw.short_desc ?? '',
     fullDesc: raw.fullDesc ?? raw.full_desc ?? '',
-    image:
-      primaryImage ||
-      'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1000&q=85',
-    gallery: resolvedGallery.length > 0 ? resolvedGallery : [primaryImage],
+    image: primaryImage || raw.image || '',
+    gallery: resolvedGallery.length > 0 ? resolvedGallery : (primaryImage ? [primaryImage] : []),
     packaging: raw.packaging || 'Export Cartons (10kg)',
     packagingType: (raw.packagingType ?? raw.packaging_type ?? 'Bulk Cartons') as PackagingType,
     processingType: raw.processingType ?? raw.processing_type ?? 'Peeled & Cut',

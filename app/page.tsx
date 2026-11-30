@@ -538,15 +538,18 @@ export default function HomePage() {
                     className="bg-white border border-hairline rounded overflow-hidden flex flex-col group hover:border-forest/50 hover:shadow-md transition-all duration-300 cursor-pointer"
                   >
                     <div className="aspect-[16/10] bg-offwhite overflow-hidden relative">
-                      <img
-                        src={p.image || DEFAULT_PRODUCT_IMAGE}
-                        alt={p.name}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
-                        }}
-                      />
+                      {p.image ? (
+                        <img
+                          src={p.image}
+                          alt={p.name}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-offwhite text-forest/40 p-4">
+                          <Package className="w-9 h-9 mb-1" />
+                          <span className="text-[11.5px] font-medium text-ink-secondary">{p.name}</span>
+                        </div>
+                      )}
                       <div className="absolute top-2.5 left-2.5">
                         <Badge status={p.availability} />
                       </div>

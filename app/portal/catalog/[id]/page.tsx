@@ -7,7 +7,7 @@ import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import { ArrowLeft, Check, ShoppingCart, Send } from 'lucide-react';
+import { ArrowLeft, Check, ShoppingCart, Send, Package } from 'lucide-react';
 import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 
 export default function ProductDetailPage() {
@@ -65,15 +65,18 @@ export default function ProductDetailPage() {
         {/* Left: Gallery */}
         <div className="lg:col-span-5 space-y-3">
           <div className="aspect-[4/3] bg-offwhite rounded overflow-hidden border border-hairline">
-            <img
-              src={selectedImg || product.image || DEFAULT_PRODUCT_IMAGE}
-              alt={product.name}
-              className="w-full h-full object-cover transition-all duration-300"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
-              }}
-            />
+            {(selectedImg || product.image) ? (
+              <img
+                src={selectedImg || product.image}
+                alt={product.name}
+                className="w-full h-full object-cover transition-all duration-300"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-offwhite text-forest/40 p-4">
+                <Package className="w-12 h-12 mb-2" />
+                <span className="text-[12px] font-medium text-ink-secondary">{product.name}</span>
+              </div>
+            )}
           </div>
           {product.gallery && product.gallery.length > 1 && (
             <div className="flex gap-2.5">

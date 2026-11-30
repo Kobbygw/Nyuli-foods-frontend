@@ -67,15 +67,18 @@ export function ProduceDetailModal({
         {/* Left Column: Image & Gallery */}
         <div className="md:col-span-5 space-y-3">
           <div className="aspect-[4/3] rounded overflow-hidden bg-offwhite border border-hairline relative">
-            <img
-              src={currentImage || DEFAULT_PRODUCT_IMAGE}
-              alt={product.name}
-              className="w-full h-full object-cover transition-all duration-300"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
-              }}
-            />
+            {currentImage ? (
+              <img
+                src={currentImage}
+                alt={product.name}
+                className="w-full h-full object-cover transition-all duration-300"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-offwhite text-forest/40 p-4">
+                <Package className="w-12 h-12 mb-2" />
+                <span className="text-[12px] font-medium text-ink-secondary">{product.name}</span>
+              </div>
+            )}
             <div className="absolute top-3 left-3">
               <Badge status={product.availability} />
             </div>
