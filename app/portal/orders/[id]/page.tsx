@@ -11,11 +11,13 @@ import { MilestoneStepper } from '@/components/tracking/MilestoneStepper';
 import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { LogisticsCard } from '@/components/tracking/LogisticsCard';
 import { useToast } from '@/components/ui/Toast';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { ArrowLeft, Download, FileText, CreditCard, Loader2, RefreshCw } from 'lucide-react';
 
 export default function OrderTrackingPage() {
   const params = useParams();
   const id = params?.id as string;
+  usePageTitle(id ? `Order ${id} Tracking` : 'Order Tracking');
 
   const { orders, documents, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();

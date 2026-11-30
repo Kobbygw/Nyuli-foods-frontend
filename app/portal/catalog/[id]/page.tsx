@@ -7,6 +7,7 @@ import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { ArrowLeft, Check, ShoppingCart, Send, Package } from 'lucide-react';
 import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 
@@ -19,6 +20,8 @@ export default function ProductDetailPage() {
   const { showToast } = useToast();
 
   const product = products.find((p) => p.id === id) || products[0];
+  usePageTitle(product ? `${product.name} — Wholesale Catalog` : 'Produce Details');
+
   const [selectedImg, setSelectedImg] = useState(product?.image || '');
   const [isQuoteOpen, setIsQuoteOpen] = useState(false);
   const [quoteQty, setQuoteQty] = useState('');

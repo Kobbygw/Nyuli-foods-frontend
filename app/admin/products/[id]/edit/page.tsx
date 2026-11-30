@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { ProductForm } from '@/components/catalog/ProductForm';
 
 export default function EditProductPage() {
@@ -12,6 +13,7 @@ export default function EditProductPage() {
   const { products } = usePlatformStore();
 
   const product = products.find((p) => p.id === id);
+  usePageTitle(product ? `Edit ${product.name} — Admin` : 'Edit Produce SKU — Admin');
 
   if (!product) {
     return (

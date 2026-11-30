@@ -7,6 +7,7 @@ import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { api } from '@/lib/api';
 import { Buyer, BuyerStatus } from '@/types';
 import { ArrowLeft, Building2, ShieldCheck, Lock, Check, X, AlertTriangle, Loader2 } from 'lucide-react';
@@ -20,6 +21,7 @@ export default function AdminBuyerDetailPage() {
 
   const storeBuyer = buyers.find((b) => b.id === id);
   const [liveBuyer, setLiveBuyer] = useState<Buyer | null>(storeBuyer || null);
+  usePageTitle(liveBuyer?.company ? `${liveBuyer.company} Profile — Admin` : 'Buyer Profile — Admin');
   const [loading, setLoading] = useState(!storeBuyer);
   const [internalNote, setInternalNote] = useState(storeBuyer?.internalNotes || '');
   const [modalStatus, setModalStatus] = useState<BuyerStatus | null>(null);

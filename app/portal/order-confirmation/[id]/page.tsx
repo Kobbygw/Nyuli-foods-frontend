@@ -7,11 +7,13 @@ import { usePlatformStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { Order } from '@/types';
 import { Badge } from '@/components/ui/Badge';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { Check, ArrowRight, LayoutDashboard, Loader2, PackageCheck, AlertCircle } from 'lucide-react';
 
 export default function OrderConfirmationPage() {
   const params = useParams();
   const id = params?.id as string;
+  usePageTitle(id ? `Order ${id} Confirmed` : 'Order Confirmed');
   const { orders, syncFromBackend } = usePlatformStore();
   const [loading, setLoading] = useState(false);
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);

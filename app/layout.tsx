@@ -4,6 +4,7 @@ import { Inter, Manrope } from 'next/font/google';
 import './globals.css';
 import { ScrollRevealObserver } from '@/components/ui/ScrollRevealObserver';
 import { BackendSync } from '@/components/ui/BackendSync';
+import { DynamicTitleManager } from '@/components/ui/DynamicTitleManager';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -27,7 +28,10 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: 'NYULI Foods — Ghanaian Agricultural Processing & Export',
+  title: {
+    template: '%s | NYULI Foods',
+    default: 'NYULI Foods — Ghanaian Agricultural Processing & Export',
+  },
   description:
     'NYULI Foods connects Ghanaian agricultural potential with international food markets through high-grade processing, cold-chain logistics, and verified export documentation.',
   icons: {
@@ -53,6 +57,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-offwhite text-ink">
         <Suspense fallback={null}>
+          <DynamicTitleManager />
           <ScrollRevealObserver />
           <BackendSync />
         </Suspense>

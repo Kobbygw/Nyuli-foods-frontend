@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { Order } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { SHIPMENT_MILESTONES, DOMESTIC_MILESTONES, DOCUMENT_TYPES } from '@/lib/constants';
 import { MilestoneIndex, PaymentStatus, DocumentType } from '@/types';
 import { ArrowLeft, Upload, Trash2, Download, Save, Ship, CreditCard, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
@@ -15,6 +16,7 @@ import { ArrowLeft, Upload, Trash2, Download, Save, Ship, CreditCard, Loader2, A
 export default function AdminOrderDetailPage() {
   const params = useParams();
   const id = params?.id as string;
+  usePageTitle(id ? `Order ${id} Logistics & Reefer Sealing — Admin` : 'Order Logistics — Admin');
 
   const {
     orders,
