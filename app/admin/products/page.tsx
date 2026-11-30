@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
-import { resolveImageUrl } from '@/lib/transformers';
+import { resolveImageUrl, DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import { Plus, Edit, Package, RefreshCw } from 'lucide-react';
 
 export default function AdminProductsPage() {
@@ -103,8 +103,8 @@ export default function AdminProductsPage() {
                               alt={p.name}
                               className="w-full h-full object-cover"
                               onError={(e) => {
-                                // Fallback icon on broken image
-                                e.currentTarget.style.display = 'none';
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
                               }}
                             />
                           ) : (

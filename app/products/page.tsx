@@ -13,6 +13,7 @@ import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
 import { Product } from '@/types';
 import { ArrowRight, ShoppingCart, Check, Info, Shield, Filter, Eye, Search, X, Send, Loader2 } from 'lucide-react';
 import { INCOTERMS } from '@/lib/constants';
+import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 
 export default function ProductsPublicPage() {
   const { products } = usePlatformStore();
@@ -201,9 +202,13 @@ export default function ProductsPublicPage() {
                 >
                   <div className="aspect-[16/10] bg-offwhite overflow-hidden relative">
                     <img
-                      src={p.image}
+                      src={p.image || DEFAULT_PRODUCT_IMAGE}
                       alt={p.name}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+                      }}
                     />
                     <div className="absolute top-3 left-3">
                       <Badge status={p.availability} />

@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { ArrowLeft, Check, ShoppingCart, Send } from 'lucide-react';
+import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -65,9 +66,13 @@ export default function ProductDetailPage() {
         <div className="lg:col-span-5 space-y-3">
           <div className="aspect-[4/3] bg-offwhite rounded overflow-hidden border border-hairline">
             <img
-              src={selectedImg || product.image}
+              src={selectedImg || product.image || DEFAULT_PRODUCT_IMAGE}
               alt={product.name}
               className="w-full h-full object-cover transition-all duration-300"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+              }}
             />
           </div>
           {product.gallery && product.gallery.length > 1 && (

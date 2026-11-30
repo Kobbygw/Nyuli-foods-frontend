@@ -112,7 +112,7 @@ export default function AboutPage() {
               <div className="bg-white border border-hairline rounded overflow-hidden hover-lift reveal delay-100 flex flex-col">
                 <div className="aspect-[16/10] bg-[#EAECE6] overflow-hidden relative">
                   <img
-                    src="https://images.unsplash.com/photo-1592982537447-6f2a6a0c7c18?auto=format&fit=crop&w=600&q=85"
+                    src="https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=600&q=85"
                     alt="Direct farm sourcing with Ghanaian smallholder growers"
                     className="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
                   />

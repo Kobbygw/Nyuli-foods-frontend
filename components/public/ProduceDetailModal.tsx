@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { Product } from '@/types';
+import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import {
   ArrowRight,
   Package,
@@ -67,9 +68,13 @@ export function ProduceDetailModal({
         <div className="md:col-span-5 space-y-3">
           <div className="aspect-[4/3] rounded overflow-hidden bg-offwhite border border-hairline relative">
             <img
-              src={currentImage}
+              src={currentImage || DEFAULT_PRODUCT_IMAGE}
               alt={product.name}
               className="w-full h-full object-cover transition-all duration-300"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+              }}
             />
             <div className="absolute top-3 left-3">
               <Badge status={product.availability} />

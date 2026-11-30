@@ -20,14 +20,46 @@ import {
 // PRODUCT TRANSFORMERS
 // ==============================================================================
 
+export const DEFAULT_PRODUCT_IMAGE =
+  'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&fit=crop&w=600&q=85';
+
 export function resolveImageUrl(url?: string): string {
-  if (!url) return '';
-  if (url.startsWith('/static/')) {
-    const backendOrigin =
-      process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:8000';
-    return `${backendOrigin}${url}`;
+  if (!url || !url.trim()) return DEFAULT_PRODUCT_IMAGE;
+
+  const rawUrl = url.trim();
+  const backendOrigin = (
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.API_BASE_URL ||
+    ''
+  )
+    .replace(/\/api\/v1\/?$/, '')
+    .replace(/\/$/, '');
+
+  // 1. Relative /static/ upload path
+  if (rawUrl.startsWith('/static/')) {
+    return backendOrigin ? `${backendOrigin}${rawUrl}` : rawUrl;
   }
-  return url;
+
+  // 2. Localhost URL stored in database during local development
+  // e.g. http://localhost:8000/static/uploads/... or http://127.0.0.1:8000/static/uploads/...
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/static\//i.test(rawUrl)) {
+    const staticPath = rawUrl.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, '');
+    if (backendOrigin) {
+      return `${backendOrigin}${staticPath}`;
+    }
+    return staticPath;
+  }
+
+  // 3. Upgrade insecure http:// URLs to https:// on production to prevent Mixed Content blocking
+  if (
+    rawUrl.startsWith('http://') &&
+    !rawUrl.includes('localhost') &&
+    !rawUrl.includes('127.0.0.1')
+  ) {
+    return rawUrl.replace('http://', 'https://');
+  }
+
+  return rawUrl;
 }
 
 export function transformProduct(raw: any): Product {
@@ -43,6 +75,7 @@ export function transformProduct(raw: any): Product {
   }
 
   const primaryImage = resolveImageUrl(raw.image || raw.imageUrl || raw.image_url);
+  const resolvedGallery = galleryList.map((g) => resolveImageUrl(g));
 
   return {
     id: raw.id || '',
@@ -53,7 +86,7 @@ export function transformProduct(raw: any): Product {
     image:
       primaryImage ||
       'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1000&q=85',
-    gallery: galleryList.length > 0 ? galleryList.map(resolveImageUrl) : [primaryImage || ''],
+    gallery: resolvedGallery.length > 0 ? resolvedGallery : [primaryImage],
     packaging: raw.packaging || 'Export Cartons (10kg)',
     packagingType: (raw.packagingType ?? raw.packaging_type ?? 'Bulk Cartons') as PackagingType,
     processingType: raw.processingType ?? raw.processing_type ?? 'Peeled & Cut',
