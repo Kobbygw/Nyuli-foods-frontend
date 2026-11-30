@@ -68,12 +68,12 @@ export function PublicHeader() {
         {/* Floating Capsule Island */}
         <header
           className={cn(
-            'bg-white/92 backdrop-blur-md border border-hairline/90 shadow-sm rounded-full px-4 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between transition-all duration-200',
+            'bg-white/92 backdrop-blur-md border border-hairline/90 shadow-sm rounded-full px-3.5 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between transition-all duration-200',
             isScrolled && 'bg-white/96 shadow-md border-hairline'
           )}
         >
           {/* 1. Left: Brand Mark */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Logo variant="on-light" size="md" href="/" />
           </div>
 
@@ -132,10 +132,10 @@ export function PublicHeader() {
           </div>
 
           {/* 4. Mobile Quick CTAs & Menu Toggle */}
-          <div className="lg:hidden flex items-center gap-2">
+          <div className="lg:hidden flex items-center gap-1.5 sm:gap-2">
             <Link
               href="/contact"
-              className="bg-forest hover:bg-forest-dark text-white text-[12px] font-semibold px-3 py-1.5 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1"
+              className="bg-forest hover:bg-forest-dark text-white text-[11.5px] sm:text-[12px] font-semibold px-2.5 sm:px-3 py-1.5 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1"
             >
               <span>Quote</span>
               <ArrowRight className="w-3 h-3" />
@@ -144,7 +144,7 @@ export function PublicHeader() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-1.5 rounded-full text-ink hover:text-forest hover:bg-offwhite transition-colors focus:outline-none"
+              className="p-1.5 sm:p-2 rounded-full text-ink hover:text-forest hover:bg-offwhite transition-colors focus:outline-none min-w-[36px] min-h-[36px] flex items-center justify-center"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -154,7 +154,7 @@ export function PublicHeader() {
 
         {/* 5. Mobile Floating Drawer Panel */}
         {mobileMenuOpen && (
-          <div className="lg:hidden mt-2.5 bg-white/95 backdrop-blur-md border border-hairline shadow-md rounded-2xl p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="lg:hidden mt-2 bg-white/98 backdrop-blur-md border border-hairline shadow-lg rounded-2xl p-4 space-y-3 max-h-[calc(100vh-80px)] overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-150">
             <nav className="space-y-1">
               {navLinks.map((link) => {
                 const isActive = pathname === link.href;
@@ -182,7 +182,7 @@ export function PublicHeader() {
               })}
             </nav>
 
-            <div className="pt-2.5 border-t border-hairline grid grid-cols-2 gap-2">
+            <div className="pt-2.5 border-t border-hairline grid grid-cols-1 sm:grid-cols-2 gap-2">
               {isLoggedIn ? (
                 <Link
                   href={portalHref}

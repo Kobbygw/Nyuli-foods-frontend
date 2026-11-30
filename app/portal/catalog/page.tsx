@@ -23,6 +23,7 @@ export default function BuyerCatalogPage() {
   const [availability, setAvailability] = useState('ALL');
   const [packaging, setPackaging] = useState('ALL');
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
+  const [mobileFiltersExpanded, setMobileFiltersExpanded] = useState(false);
 
   const buyerProducts = useMemo(
     () => products.filter((p) => p.publishedBuyer),
@@ -82,8 +83,42 @@ export default function BuyerCatalogPage() {
 
       {/* Main Catalog Layout with Vertical Filter Sidebar */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* Mobile Filter Toggle Header Button */}
+        <div className="w-full lg:hidden bg-white border border-hairline rounded p-3.5 flex items-center justify-between shadow-2xs">
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-forest" />
+            <span className="font-heading font-semibold text-[14.5px] text-ink">Catalog Filters &amp; Search</span>
+            {hasActiveFilters && (
+              <span className="w-2 h-2 rounded-full bg-forest animate-pulse" />
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-[12px] font-semibold text-forest underline mr-1"
+              >
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setMobileFiltersExpanded(!mobileFiltersExpanded)}
+              className="text-[12.5px] font-semibold text-forest bg-sage/60 hover:bg-sage px-3 py-1.5 rounded transition-colors"
+            >
+              {mobileFiltersExpanded ? 'Hide Filters' : 'Show Filters'}
+            </button>
+          </div>
+        </div>
+
         {/* Left Column: Vertical Filter Panel */}
-        <aside className="w-full lg:w-64 xl:w-72 shrink-0 bg-white border border-hairline rounded p-5 space-y-6 lg:sticky lg:top-[88px] shadow-2xs">
+        <aside
+          className={cn(
+            'w-full lg:w-64 xl:w-72 shrink-0 bg-white border border-hairline rounded p-5 space-y-6 lg:sticky lg:top-[88px] shadow-2xs transition-all',
+            mobileFiltersExpanded ? 'block' : 'hidden lg:block'
+          )}
+        >
           {/* Filter Header */}
           <div className="flex items-center justify-between pb-3 border-b border-hairline">
             <div className="flex items-center gap-2">

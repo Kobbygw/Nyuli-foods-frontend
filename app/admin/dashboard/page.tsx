@@ -638,8 +638,36 @@ export default function AdminDashboardPage() {
               </Link>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[13px]">
+            <div>
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-hairline">
+                {orders.slice(0, 6).map((o) => (
+                  <Link
+                    key={o.id}
+                    href={`/admin/orders/${o.id}`}
+                    className="block p-4 space-y-2.5 hover:bg-offwhite/50 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-forest text-[13.5px]">{o.id}</span>
+                      <Badge status={o.statusLabel} />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-ink text-[14px]">{o.buyerCompany}</p>
+                      <p className="text-[12px] text-ink-secondary mt-0.5">
+                        {o.product} &bull; <span className="tabular-nums font-medium text-ink">{o.quantity}</span>
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between text-[11.5px] pt-1 border-t border-hairline/60">
+                      <span className="text-ink-secondary">Port: {o.destination}</span>
+                      <span className="text-forest font-semibold">Manage &rarr;</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[13px]">
                 <thead>
                   <tr className="bg-offwhite/80 border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">
                     <th className="py-3 px-4 font-semibold">Order ID</th>
@@ -685,10 +713,11 @@ export default function AdminDashboardPage() {
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
 
-        {/* Right 4 Cols: Operations Audit Trail & System Log */}
+      {/* Right 4 Cols: Operations Audit Trail & System Log */}
         <div className="xl:col-span-4 bg-white border border-hairline rounded overflow-hidden shadow-2xs">
           <div className="px-5 py-4 border-b border-hairline flex items-center justify-between">
             <div>
@@ -768,8 +797,66 @@ export default function AdminDashboardPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[13px]">
+          <div>
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-hairline">
+              {inquiries.map((inq) => (
+                <div key={inq.id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink text-[14px]">
+                      {inq.company || inq.name}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[10.5px] font-semibold px-2 py-0.5 rounded border',
+                        (inq.status || '').toLowerCase() === 'new' &&
+                          'bg-gold-soft text-[#7A5908] border-gold/40',
+                        (inq.status || '').toLowerCase() === 'quoted' &&
+                          'bg-sage text-forest border-forest/30',
+                        (inq.status || '').toLowerCase() === 'in review' &&
+                          'bg-blue-50 text-blue-700 border-blue-200',
+                        (inq.status || '').toLowerCase() === 'closed' &&
+                          'bg-offwhite text-ink-secondary border-hairline'
+                      )}
+                    >
+                      {inq.status || 'New'}
+                    </span>
+                  </div>
+
+                  <div className="text-[12.5px] text-ink-secondary space-y-0.5">
+                    <p className="text-forest font-medium">{inq.product} &bull; <span className="tabular-nums font-semibold text-ink">{inq.quantity} {inq.unit || 'Cartons'}</span></p>
+                    <p>Destination: <span className="text-ink font-medium">{inq.country}</span> &bull; Terms: <span className="text-ink">{inq.incoterm || 'FOB Port of Tema'}</span></p>
+                    <p className="text-[11.5px] text-ink-secondary/80">From: {inq.name} ({inq.email})</p>
+                  </div>
+
+                  <div className="pt-1.5 border-t border-hairline/60 flex items-center justify-between">
+                    {(inq.status || '').toLowerCase() === 'new' ? (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateInquiryStatus(inq.id, 'Quoted')}
+                        disabled={updatingInquiryId === inq.id}
+                        className="w-full text-center py-1.5 text-[12px] font-semibold text-forest bg-sage/50 hover:bg-sage border border-forest/30 rounded transition-colors disabled:opacity-50"
+                      >
+                        {updatingInquiryId === inq.id ? 'Updating...' : 'Mark Quoted'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateInquiryStatus(inq.id, 'New')}
+                        disabled={updatingInquiryId === inq.id}
+                        className="text-[12px] font-medium text-ink-secondary hover:text-ink underline"
+                      >
+                        Reset Status to New
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[13px]">
               <thead>
                 <tr className="bg-offwhite/80 border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">
                   <th className="py-3 px-4 font-semibold">Contact &amp; Company</th>
@@ -843,7 +930,8 @@ export default function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
-        )}
+        </div>
+      )}
       </div>
     </div>
   );

@@ -21,7 +21,7 @@ export default function SustainabilityPage() {
 
       <main className="flex-1">
         {/* Page Hero */}
-        <section className="relative min-h-[500px] lg:min-h-[560px] flex items-center bg-forest-dark text-white overflow-hidden py-20 lg:py-26">
+        <section className="relative min-h-[500px] lg:min-h-[560px] flex items-center bg-forest-dark text-white overflow-hidden pt-28 pb-16 sm:py-20 lg:py-26">
           <img
             src="https://images.unsplash.com/photo-1464226184884-fa280b87c399?auto=format&fit=crop&w=1800&q=85"
             alt="Ghanaian agricultural fields and farming communities"

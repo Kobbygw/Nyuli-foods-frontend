@@ -12,7 +12,7 @@ export default function AuthLayout({
     <ToastProvider>
       <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-white">
         {/* Left Editorial Image Panel - Fixed / Non-scrollable on desktop */}
-        <div className="relative lg:col-span-5 bg-forest-dark text-white flex flex-col justify-between p-8 sm:p-12 overflow-hidden min-h-[260px] lg:h-screen lg:sticky lg:top-0">
+        <div className="relative lg:col-span-5 bg-forest-dark text-white flex flex-col justify-between p-6 sm:p-12 overflow-hidden min-h-[180px] sm:min-h-[240px] lg:h-screen lg:sticky lg:top-0">
           <img
             src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1600&q=85"
             alt="Ghanaian agricultural landscape"
@@ -26,21 +26,21 @@ export default function AuthLayout({
           </div>
 
           {/* Headline & Value Proposition */}
-          <div className="relative z-10 mt-10 lg:mt-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold mb-3">
+          <div className="relative z-10 mt-6 lg:mt-0">
+            <p className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-gold mb-2">
               B2B Export Platform
             </p>
-            <h1 className="font-heading font-semibold text-[26px] sm:text-[32px] leading-[1.2] text-white mb-3">
+            <h1 className="font-heading font-semibold text-[20px] sm:text-[28px] lg:text-[32px] leading-[1.2] text-white mb-2 sm:mb-3">
               Connecting Ghanaian Agriculture to Global Markets.
             </h1>
-            <p className="text-[14px] text-white/75 leading-relaxed max-w-[380px]">
+            <p className="hidden sm:block text-[14px] text-white/75 leading-relaxed max-w-[380px]">
               Secure order coordination, real-time shipment milestones, and verified export documentation for international food trade partners.
             </p>
           </div>
         </div>
 
         {/* Right Auth Content Panel */}
-        <div className="lg:col-span-7 flex flex-col justify-center px-6 sm:px-12 lg:px-20 py-12 bg-white min-h-screen">
+        <div className="lg:col-span-7 flex flex-col justify-center px-4 sm:px-12 lg:px-20 py-8 sm:py-12 bg-white min-h-[auto] lg:min-h-screen">
           <div className="max-w-[460px] w-full mx-auto my-auto">{children}</div>
         </div>
       </div>

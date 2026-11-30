@@ -28,13 +28,31 @@
 }
 
 /* Base Enterprise Styles */
-html,
+html {
+  overflow-x: hidden;
+  touch-action: manipulation;
+}
+
 body {
   background-color: var(--color-offwhite);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  width: 100%;
+}
+
+/* Ensure media assets never cause horizontal blowout */
+img, svg, video, canvas, audio, iframe, embed, object {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Smooth momentum scrolling for mobile tables and lists */
+.overflow-x-auto,
+.overflow-y-auto {
+  -webkit-overflow-scrolling: touch;
 }
 
 h1,

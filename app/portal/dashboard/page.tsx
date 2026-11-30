@@ -392,7 +392,33 @@ export default function BuyerDashboardPage() {
                 </Link>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Mobile Card List */}
+              <div className="md:hidden divide-y divide-hairline">
+                {myOrders.slice(0, 5).map((o) => (
+                  <div key={o.id} className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-forest text-[13.5px]">{o.id}</span>
+                      <Badge status={o.statusLabel} />
+                    </div>
+                    <div>
+                      <p className="font-medium text-ink text-[14px]">{o.product}</p>
+                      <p className="text-[12px] text-ink-secondary mt-0.5">
+                        Volume: <span className="tabular-nums font-medium text-ink">{o.quantity}</span> &bull; Port: <span className="text-ink">{o.destination}</span>
+                      </p>
+                    </div>
+                    <Link
+                      href={`/portal/orders/${o.id}`}
+                      className="w-full inline-flex items-center justify-center gap-1 text-[12px] font-semibold text-forest bg-sage/40 hover:bg-sage py-1.5 rounded transition-colors"
+                    >
+                      <span>View Consignment Details</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[13px]">
                   <thead>
                     <tr className="bg-offwhite/80 border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">

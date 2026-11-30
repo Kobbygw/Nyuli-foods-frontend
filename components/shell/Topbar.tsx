@@ -36,6 +36,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
   const [showSearchResults, setShowSearchResults] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -142,8 +143,18 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
       </div>
 
       {/* Right: Global Search, Cart (Buyer), Notifications, Profile */}
-      <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
-        {/* Global Search */}
+      <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
+        {/* Mobile Search Trigger */}
+        <button
+          type="button"
+          onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+          className="md:hidden p-2 text-ink-secondary hover:text-forest rounded hover:bg-offwhite transition-colors"
+          aria-label="Toggle search"
+        >
+          <Search className="w-5 h-5" />
+        </button>
+
+        {/* Global Search (Desktop) */}
         <div ref={searchRef} className="relative hidden md:block w-[220px] lg:w-[270px]">
           <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -160,7 +171,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
 
           {/* Search Dropdown */}
           {showSearchResults && (
-            <div className="absolute right-0 mt-1.5 w-[320px] bg-white border border-hairline rounded shadow-lg z-40 max-h-[320px] overflow-y-auto divide-y divide-hairline">
+            <div className="absolute right-0 mt-1.5 w-[320px] max-w-[calc(100vw-32px)] bg-white border border-hairline rounded shadow-lg z-40 max-h-[320px] overflow-y-auto divide-y divide-hairline">
               {!hasSearchResults ? (
                 <p className="p-4 text-[13px] text-ink-secondary text-center">
                   No matching records found.
@@ -265,7 +276,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
 
           {/* Notifications Dropdown */}
           {showNotifs && (
-            <div className="absolute right-0 mt-2 w-[330px] sm:w-[360px] bg-white border border-hairline rounded shadow-lg z-40">
+            <div className="absolute right-0 mt-2 w-[min(360px,calc(100vw-24px))] bg-white border border-hairline rounded shadow-lg z-40">
               <div className="px-4 py-3 border-b border-hairline flex items-center justify-between">
                 <span className="font-heading font-semibold text-[14px] text-ink">
                   Notifications
@@ -330,7 +341,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
           <button
             type="button"
             onClick={() => setShowProfile(!showProfile)}
-            className="flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded hover:bg-offwhite transition-colors"
+            className="flex items-center gap-2 pl-1.5 pr-1.5 sm:pr-2 py-1 rounded hover:bg-offwhite transition-colors"
           >
             <div className="w-8 h-8 rounded bg-forest text-white text-[12px] font-semibold flex items-center justify-center shrink-0">
               {user.initials}
@@ -348,7 +359,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
 
           {/* Profile Dropdown */}
           {showProfile && (
-            <div className="absolute right-0 mt-2 w-[220px] bg-white border border-hairline rounded shadow-lg py-1.5 z-40 text-[13.5px]">
+            <div className="absolute right-0 mt-2 w-[min(240px,calc(100vw-24px))] bg-white border border-hairline rounded shadow-lg py-1.5 z-40 text-[13.5px]">
               <div className="px-4 py-2 border-b border-hairline sm:hidden">
                 <p className="font-semibold text-ink">{user.name}</p>
                 <p className="text-[11px] text-ink-secondary">{user.company}</p>
@@ -374,6 +385,118 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
           )}
         </div>
       </div>
+
+      {/* Mobile Expandable Search Bar */}
+      {mobileSearchOpen && (
+        <div className="md:hidden absolute top-[64px] inset-x-0 bg-white border-b border-hairline p-3 shadow-md z-30">
+          <div className="relative">
+            <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setShowSearchResults(Boolean(e.target.value.trim()));
+              }}
+              placeholder="Search orders, products, buyers..."
+              className="w-full bg-offwhite border border-hairline rounded pl-9 pr-9 py-2 text-[13px] text-ink focus:outline-none focus:border-forest"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSearchOpen(false);
+                setShowSearchResults(false);
+                setSearchQuery('');
+              }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-secondary hover:text-ink"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Search Dropdown for Mobile */}
+          {showSearchResults && (
+            <div className="mt-2 bg-white border border-hairline rounded shadow-lg max-h-[260px] overflow-y-auto divide-y divide-hairline">
+              {!hasSearchResults ? (
+                <p className="p-4 text-[13px] text-ink-secondary text-center">
+                  No matching records found.
+                </p>
+              ) : (
+                <>
+                  {matchedOrders.length > 0 && (
+                    <div className="p-2">
+                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                        Orders
+                      </p>
+                      {matchedOrders.slice(0, 3).map((o) => (
+                        <Link
+                          key={o.id}
+                          href={isAdmin ? `/admin/orders/${o.id}` : `/portal/orders/${o.id}`}
+                          onClick={() => {
+                            setShowSearchResults(false);
+                            setMobileSearchOpen(false);
+                          }}
+                          className="flex items-center justify-between p-2 rounded hover:bg-offwhite text-[13px]"
+                        >
+                          <span className="font-medium text-forest">{o.id}</span>
+                          <span className="text-ink-secondary text-[12px] truncate max-w-[150px]">
+                            {o.product}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {matchedProducts.length > 0 && (
+                    <div className="p-2">
+                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                        Products
+                      </p>
+                      {matchedProducts.slice(0, 3).map((p) => (
+                        <Link
+                          key={p.id}
+                          href={isAdmin ? `/admin/products` : `/portal/catalog/${p.id}`}
+                          onClick={() => {
+                            setShowSearchResults(false);
+                            setMobileSearchOpen(false);
+                          }}
+                          className="flex items-center gap-2.5 p-2 rounded hover:bg-offwhite text-[13px]"
+                        >
+                          <Package className="w-3.5 h-3.5 text-forest shrink-0" />
+                          <span className="font-medium text-ink truncate">{p.name}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {matchedBuyers.length > 0 && (
+                    <div className="p-2">
+                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                        Buyers
+                      </p>
+                      {matchedBuyers.slice(0, 3).map((b) => (
+                        <Link
+                          key={b.id}
+                          href={`/admin/buyers/${b.id}`}
+                          onClick={() => {
+                            setShowSearchResults(false);
+                            setMobileSearchOpen(false);
+                          }}
+                          className="flex items-center gap-2.5 p-2 rounded hover:bg-offwhite text-[13px]"
+                        >
+                          <Users className="w-3.5 h-3.5 text-forest shrink-0" />
+                          <span className="font-medium text-ink truncate">{b.company}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </header>
   );
 }

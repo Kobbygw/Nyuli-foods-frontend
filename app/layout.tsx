@@ -1,9 +1,16 @@
 import React, { Suspense } from 'react';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Manrope } from 'next/font/google';
 import './globals.css';
 import { ScrollRevealObserver } from '@/components/ui/ScrollRevealObserver';
 import { BackendSync } from '@/components/ui/BackendSync';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  themeColor: '#004B2B',
+};
 
 const inter = Inter({
   variable: '--font-inter',

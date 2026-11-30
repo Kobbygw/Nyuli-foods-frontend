@@ -69,8 +69,48 @@ export default function BuyerDocumentsPage() {
       </div>
 
       {/* Documents Table */}
-      <div className="bg-white border border-hairline rounded overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-hairline">
+          {filteredDocs.length === 0 ? (
+            <p className="p-8 text-center text-ink-secondary text-[13px]">
+              No documents match your current filters.
+            </p>
+          ) : (
+            filteredDocs.map((d) => (
+              <div key={d.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-ink text-[14px]">{d.name}</p>
+                    <span className="text-[11.5px] font-medium text-forest bg-sage/60 px-2 py-0.5 rounded inline-block mt-1">
+                      {d.type}
+                    </span>
+                  </div>
+                  <span className="text-[11.5px] text-ink-secondary tabular-nums shrink-0">{d.date}</span>
+                </div>
+
+                <div className="flex items-center justify-between text-[12px] pt-1 border-t border-hairline/60">
+                  <span className="text-ink-secondary">
+                    Consignment Ref:{' '}
+                    <Link href={`/portal/orders/${d.orderId}`} className="text-forest font-semibold hover:underline">
+                      {d.orderId}
+                    </Link>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDownload(d.name)}
+                    className="text-forest font-semibold hover:underline"
+                  >
+                    Download PDF
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-[13.5px]">
             <thead>
               <tr className="bg-offwhite border-b border-hairline text-[11.5px] uppercase tracking-wider text-ink-secondary">

@@ -192,7 +192,7 @@ export default function HomePage() {
 
       <main className="flex-1">
         {/* A. Hero Section */}
-        <section className="relative min-h-[560px] lg:min-h-[620px] flex items-center bg-forest-dark text-white overflow-hidden py-20 lg:py-26">
+        <section className="relative min-h-[560px] lg:min-h-[620px] flex items-center bg-forest-dark text-white overflow-hidden pt-28 pb-16 sm:py-20 lg:py-26">
           {/* Fading Background Photos Slideshow */}
           {HERO_IMAGES.map((imgSrc, idx) => (
             <div
@@ -233,10 +233,10 @@ export default function HomePage() {
 
           <div className="max-w-[1240px] mx-auto px-5 sm:px-8 lg:px-10 relative z-10 w-full">
             <div className="max-w-[720px] animate-fade-in-up">
-              <h1 className="font-heading font-semibold text-[34px] sm:text-[46px] lg:text-[54px] leading-[1.14] tracking-tight mb-5 text-balance">
+              <h1 className="font-heading font-semibold text-[28px] xs:text-[34px] sm:text-[46px] lg:text-[54px] leading-[1.14] tracking-tight mb-5 text-balance">
                 {hero.headline}
               </h1>
-              <p className="text-[15.5px] sm:text-[17.5px] text-white/90 leading-relaxed max-w-[600px] mb-8">
+              <p className="text-[14.5px] sm:text-[17.5px] text-white/90 leading-relaxed max-w-[600px] mb-8">
                 {hero.description}
               </p>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
@@ -260,7 +260,7 @@ export default function HomePage() {
         {/* B. Core Pillars Strip */}
         <section className="bg-white border-b border-hairline py-8">
           <div className="max-w-[1240px] mx-auto px-5 sm:px-8 lg:px-10">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5 sm:gap-6 lg:gap-8">
               {pillars.slice(0, 4).map((p: any, i: number) => {
                 const icons = [Layers, Truck, Leaf, ShieldCheck];
                 const IconComponent = icons[i % icons.length];

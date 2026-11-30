@@ -486,7 +486,56 @@ export default function AdminOrdersPage() {
 
       {/* 4. High-Density Consignments Matrix Table */}
       <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-hairline">
+          {filteredOrders.length === 0 ? (
+            <div className="p-8 text-center text-ink-secondary text-[13px]">
+              No export consignments match the selected filters.
+            </div>
+          ) : (
+            filteredOrders.map((o) => (
+              <Link
+                key={o.id}
+                href={`/admin/orders/${o.id}`}
+                className="block p-4 space-y-2.5 hover:bg-offwhite/50 transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-heading font-semibold text-forest text-[14px]">{o.id}</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
+                      {o.marketType === 'domestic' ? 'Ghana' : 'Export'}
+                    </span>
+                  </div>
+                  <Badge status={o.statusLabel} />
+                </div>
+
+                <div>
+                  <p className="font-semibold text-ink text-[14.5px]">{o.buyerCompany}</p>
+                  <p className="text-[12.5px] text-ink-secondary mt-0.5">
+                    {o.product} &bull; <strong className="text-ink font-medium tabular-nums">{o.quantity}</strong>
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between text-[12px] pt-1 border-t border-hairline/60">
+                  <span className="text-ink-secondary">
+                    Port: <span className="text-ink font-medium">{o.destination}</span>
+                  </span>
+                  <span className="font-semibold text-ink tabular-nums">{o.orderTotal}</span>
+                </div>
+
+                <div className="flex items-center justify-between text-[11.5px] text-ink-secondary pt-0.5">
+                  <span className="tabular-nums">Date: {o.orderDate}</span>
+                  <span className="text-forest font-semibold flex items-center gap-1">
+                    Manage Order &rarr;
+                  </span>
+                </div>
+              </Link>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-[13px]">
             <thead>
               <tr className="bg-offwhite/80 border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">

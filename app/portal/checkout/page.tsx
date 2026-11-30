@@ -215,7 +215,7 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 p-1 bg-surface-muted rounded-lg border border-border">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 p-1 bg-surface-muted rounded-lg border border-border">
             <button
               type="button"
               onClick={() => setMarketType('domestic')}

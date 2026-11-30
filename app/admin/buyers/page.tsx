@@ -95,62 +95,103 @@ export default function AdminBuyersPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[13.5px]">
-              <thead>
-                <tr className="bg-offwhite border-b border-hairline text-[11.5px] uppercase tracking-wider text-ink-secondary">
-                  <th className="py-3.5 px-5 font-medium">Company Name</th>
-                  <th className="py-3.5 px-4 font-medium">Contact Person</th>
-                  <th className="py-3.5 px-4 font-medium">Country</th>
-                  <th className="py-3.5 px-4 font-medium">Orders</th>
-                  <th className="py-3.5 px-4 font-medium">Account Status</th>
-                  <th className="py-3.5 px-4 font-medium">Registered</th>
-                  <th className="py-3.5 px-5 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline">
-                {buyers.map((b) => {
-                  const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
-                  return (
-                    <tr
-                      key={b.id}
-                      className="hover:bg-offwhite/50 transition-colors cursor-pointer"
-                    >
-                      <td className="py-3.5 px-5 font-semibold text-ink whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <span>{b.company}</span>
-                          {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
-                              Ghana
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-ink-secondary">{b.contact}</td>
-                      <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap">{b.country}</td>
-                      <td className="py-3.5 px-4 text-ink-secondary tabular-nums whitespace-nowrap">
-                        {bOrderCount} order(s)
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <Badge status={b.status} />
-                      </td>
-                      <td className="py-3.5 px-4 text-ink-secondary tabular-nums whitespace-nowrap">
-                        {b.registeredDate}
-                      </td>
-                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                        <Link
-                          href={`/admin/buyers/${b.id}`}
-                          className="inline-flex items-center gap-1 text-forest font-medium hover:underline text-[13px]"
-                        >
-                          <span>Review</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="overflow-hidden">
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-hairline">
+              {buyers.map((b) => {
+                const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
+                return (
+                  <Link
+                    key={b.id}
+                    href={`/admin/buyers/${b.id}`}
+                    className="block p-4 space-y-2.5 hover:bg-offwhite/50 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-ink text-[14px]">{b.company}</span>
+                        {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
+                            Ghana
+                          </span>
+                        )}
+                      </div>
+                      <Badge status={b.status} />
+                    </div>
+
+                    <div className="text-[12.5px] text-ink-secondary space-y-0.5">
+                      <p>Contact: <span className="text-ink font-medium">{b.contact}</span></p>
+                      <p>Country: <span className="text-ink">{b.country}</span> &bull; Orders: <span className="font-semibold text-forest tabular-nums">{bOrderCount}</span></p>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[12px] pt-1 border-t border-hairline/60">
+                      <span className="text-ink-secondary">Registered: {b.registeredDate}</span>
+                      <span className="text-forest font-semibold flex items-center gap-1">
+                        Review KYC &rarr;
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[13.5px]">
+                <thead>
+                  <tr className="bg-offwhite border-b border-hairline text-[11.5px] uppercase tracking-wider text-ink-secondary">
+                    <th className="py-3.5 px-5 font-medium">Company Name</th>
+                    <th className="py-3.5 px-4 font-medium">Contact Person</th>
+                    <th className="py-3.5 px-4 font-medium">Country</th>
+                    <th className="py-3.5 px-4 font-medium">Orders</th>
+                    <th className="py-3.5 px-4 font-medium">Account Status</th>
+                    <th className="py-3.5 px-4 font-medium">Registered</th>
+                    <th className="py-3.5 px-5 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {buyers.map((b) => {
+                    const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
+                    return (
+                      <tr
+                        key={b.id}
+                        className="hover:bg-offwhite/50 transition-colors cursor-pointer"
+                      >
+                        <td className="py-3.5 px-5 font-semibold text-ink whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span>{b.company}</span>
+                            {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
+                                Ghana
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-ink-secondary">{b.contact}</td>
+                        <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap">{b.country}</td>
+                        <td className="py-3.5 px-4 text-ink-secondary tabular-nums whitespace-nowrap">
+                          {bOrderCount} order(s)
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <Badge status={b.status} />
+                        </td>
+                        <td className="py-3.5 px-4 text-ink-secondary tabular-nums whitespace-nowrap">
+                          {b.registeredDate}
+                        </td>
+                        <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                          <Link
+                            href={`/admin/buyers/${b.id}`}
+                            className="inline-flex items-center gap-1 text-forest font-medium hover:underline text-[13px]"
+                          >
+                            <span>Review</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

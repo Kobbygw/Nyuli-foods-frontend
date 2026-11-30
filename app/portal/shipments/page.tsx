@@ -77,7 +77,40 @@ export default function BuyerShipmentsPage() {
         </div>
       ) : (
         <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
-          <div className="overflow-x-auto">
+          {/* Mobile Card View */}
+          <div className="md:hidden divide-y divide-hairline">
+            {myShipments.map((o) => (
+              <div key={o.id} className="p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-forest text-[14px]">{o.id}</span>
+                  <Badge status={o.statusLabel} />
+                </div>
+
+                <div>
+                  <p className="font-medium text-ink text-[14.5px]">{o.product}</p>
+                  <p className="text-[12px] text-ink-secondary mt-0.5">
+                    Carrier: <span className="font-medium text-ink">{o.logistics?.carrier || 'Pending Dispatch'}</span> &bull; Container: <span className="text-ink tabular-nums">{o.logistics?.containerNo || '—'}</span>
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between text-[12px] text-ink-secondary pt-1 border-t border-hairline/60">
+                  <span>Est. Arrival: <strong className="text-forest tabular-nums">{o.logistics?.eta || 'TBD'}</strong></span>
+                  <span className="tabular-nums">Qty: {o.quantity}</span>
+                </div>
+
+                <Link
+                  href={`/portal/orders/${o.id}`}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-[12.5px] font-medium text-forest bg-sage/50 hover:bg-sage rounded border border-forest/20 transition-colors"
+                >
+                  <span>Track Live Freight</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-[13.5px]">
               <thead>
                 <tr className="bg-offwhite border-b border-hairline text-[11.5px] uppercase tracking-wider text-ink-secondary">

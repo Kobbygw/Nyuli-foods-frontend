@@ -97,7 +97,7 @@ export default function ProductsPublicPage() {
 
       <main className="flex-1">
         {/* Page Hero */}
-        <section className="relative min-h-[480px] lg:min-h-[520px] flex items-center bg-forest-dark text-white overflow-hidden py-18 lg:py-24">
+        <section className="relative min-h-[480px] lg:min-h-[520px] flex items-center bg-forest-dark text-white overflow-hidden pt-28 pb-16 sm:py-18 lg:py-24">
           <img
             src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1800&q=85"
             alt="Commercial agricultural produce and export market supply"

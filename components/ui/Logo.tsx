@@ -23,11 +23,11 @@ export function Logo({
   className,
 }: LogoProps) {
   const heightClasses = {
-    xs: 'h-7 sm:h-8',
-    sm: 'h-9 sm:h-10',
-    md: 'h-11 sm:h-12',
-    lg: 'h-15 sm:h-16',
-    xl: 'h-20 sm:h-24',
+    xs: 'h-6 sm:h-7 md:h-8',
+    sm: 'h-7 sm:h-8 md:h-9',
+    md: 'h-8 sm:h-10 md:h-11',
+    lg: 'h-11 sm:h-13 md:h-15',
+    xl: 'h-16 sm:h-20 md:h-24',
   }[size];
 
   // logo1.png is designed with forest green typography for white and light surfaces
