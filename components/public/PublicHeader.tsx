@@ -152,71 +152,76 @@ export function PublicHeader() {
           </div>
         </header>
 
-        {/* 5. Mobile Floating Drawer Panel */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden mt-2 bg-white/98 backdrop-blur-md border border-hairline shadow-lg rounded-2xl p-4 space-y-3 max-h-[calc(100vh-80px)] overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-150">
-            <nav className="space-y-1">
-              {navLinks.map((link) => {
-                const isActive = pathname === link.href;
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(
-                      'flex items-center justify-between py-2.5 px-3.5 rounded-xl text-[14px] font-medium transition-colors',
-                      isActive
-                        ? 'bg-forest text-white font-semibold'
-                        : 'text-ink hover:bg-offwhite'
-                    )}
-                  >
-                    <span>{link.label}</span>
-                    <ArrowRight
-                      className={cn(
-                        'w-3.5 h-3.5',
-                        isActive ? 'text-white/80' : 'text-ink-secondary/60'
-                      )}
-                    />
-                  </Link>
-                );
-              })}
-            </nav>
-
-            <div className="pt-2.5 border-t border-hairline grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {isLoggedIn ? (
+        {/* 5. Mobile Floating Drawer Panel with Smooth Expand/Fade Transition */}
+        <div
+          className={cn(
+            'lg:hidden mt-2 bg-white/98 backdrop-blur-md border border-hairline shadow-xl rounded-2xl overflow-y-auto transition-all duration-300 ease-out',
+            mobileMenuOpen
+              ? 'max-h-[calc(100vh-80px)] opacity-100 scale-100 translate-y-0 p-4 space-y-3 pointer-events-auto'
+              : 'max-h-0 opacity-0 scale-95 -translate-y-2 p-0 border-transparent pointer-events-none'
+          )}
+        >
+          <nav className="space-y-1">
+            {navLinks.map((link) => {
+              const isActive = pathname === link.href;
+              return (
                 <Link
-                  href={portalHref}
+                  key={link.href}
+                  href={link.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="py-2.5 px-3 text-center text-[13px] font-semibold text-forest bg-forest/10 border border-forest/20 rounded-xl hover:bg-forest/20 flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  {user?.role === 'admin' ? (
-                    <ShieldCheck className="w-3.5 h-3.5 text-forest shrink-0" />
-                  ) : (
-                    <LayoutDashboard className="w-3.5 h-3.5 text-forest shrink-0" />
+                  className={cn(
+                    'flex items-center justify-between py-2.5 px-3.5 rounded-xl text-[14px] font-medium transition-colors',
+                    isActive
+                      ? 'bg-forest text-white font-semibold'
+                      : 'text-ink hover:bg-offwhite'
                   )}
-                  <span>{portalLabel}</span>
-                </Link>
-              ) : (
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="py-2.5 px-3 text-center text-[13px] font-medium text-ink bg-offwhite border border-hairline rounded-xl hover:bg-hairline/60 flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  <Lock className="w-3.5 h-3.5 text-forest shrink-0" />
-                  <span>Buyer Portal</span>
+                  <span>{link.label}</span>
+                  <ArrowRight
+                    className={cn(
+                      'w-3.5 h-3.5',
+                      isActive ? 'text-white/80' : 'text-ink-secondary/60'
+                    )}
+                  />
                 </Link>
-              )}
+              );
+            })}
+          </nav>
+
+          <div className="pt-2.5 border-t border-hairline grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {isLoggedIn ? (
               <Link
-                href="/contact"
+                href={portalHref}
                 onClick={() => setMobileMenuOpen(false)}
-                className="py-2.5 px-3 text-center text-[13px] font-semibold text-white bg-forest hover:bg-forest-dark rounded-xl flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                className="py-2.5 px-3 text-center text-[13px] font-semibold text-forest bg-forest/10 border border-forest/20 rounded-xl hover:bg-forest/20 flex items-center justify-center gap-1.5 transition-colors"
               >
-                <span>Request Quote</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                {user?.role === 'admin' ? (
+                  <ShieldCheck className="w-3.5 h-3.5 text-forest shrink-0" />
+                ) : (
+                  <LayoutDashboard className="w-3.5 h-3.5 text-forest shrink-0" />
+                )}
+                <span>{portalLabel}</span>
               </Link>
-            </div>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="py-2.5 px-3 text-center text-[13px] font-medium text-ink bg-offwhite border border-hairline rounded-xl hover:bg-hairline/60 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Lock className="w-3.5 h-3.5 text-forest shrink-0" />
+                <span>Buyer Portal</span>
+              </Link>
+            )}
+            <Link
+              href="/contact"
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-2.5 px-3 text-center text-[13px] font-semibold text-white bg-forest hover:bg-forest-dark rounded-xl flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+            >
+              <span>Request Quote</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

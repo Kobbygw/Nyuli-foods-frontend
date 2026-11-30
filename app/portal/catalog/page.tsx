@@ -16,8 +16,8 @@ export default function BuyerCatalogPage() {
   const { showToast } = useToast();
 
   useEffect(() => {
-    syncFromBackend();
-  }, [syncFromBackend]);
+    syncFromBackend().catch(() => {});
+  }, []);
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('ALL');
@@ -27,29 +27,33 @@ export default function BuyerCatalogPage() {
   const [mobileFiltersExpanded, setMobileFiltersExpanded] = useState(false);
 
   const buyerProducts = useMemo(
-    () => products.filter((p) => p.publishedBuyer),
+    () => products.filter((p) => p.publishedBuyer ?? true),
     [products]
   );
 
   // Dynamic categories from published products
   const categories = useMemo(() => {
-    const set = new Set(buyerProducts.map((p) => p.category));
+    const set = new Set(buyerProducts.map((p) => p.category).filter(Boolean));
     return Array.from(set);
   }, [buyerProducts]);
 
   const packagingTypes = useMemo(() => {
-    const set = new Set(buyerProducts.map((p) => p.packagingType));
+    const set = new Set(buyerProducts.map((p) => p.packagingType).filter(Boolean));
     return Array.from(set);
   }, [buyerProducts]);
 
   const filteredProducts = useMemo(() => {
     return buyerProducts.filter((p) => {
       const q = search.trim().toLowerCase();
-      const matchSearch =
-        !q || p.name.toLowerCase().includes(q) || p.shortDesc.toLowerCase().includes(q);
-      const matchCat = category === 'ALL' || p.category === category;
+      const name = (p.name || '').toLowerCase();
+      const desc = (p.shortDesc || '').toLowerCase();
+      const cat = p.category || '';
+      const pack = p.packagingType || '';
+
+      const matchSearch = !q || name.includes(q) || desc.includes(q);
+      const matchCat = category === 'ALL' || cat === category;
       const matchAvail = availability === 'ALL' || p.availability === availability;
-      const matchPack = packaging === 'ALL' || p.packagingType === packaging;
+      const matchPack = packaging === 'ALL' || pack === packaging;
 
       return matchSearch && matchCat && matchAvail && matchPack;
     });

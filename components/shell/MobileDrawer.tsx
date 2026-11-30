@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
@@ -42,7 +42,22 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const isAdmin = user.role === 'admin';
 
-  if (!isOpen) return null;
+  // Automatically close drawer when route changes
+  useEffect(() => {
+    onClose();
+  }, [pathname]);
+
+  // Lock body scroll when mobile drawer is open
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isOpen]);
 
   const pendingBuyersCount = buyers.filter((b) => b.status === 'Pending Admin Approval').length;
   const pendingOrdersCount = orders.filter((o) => o.statusLabel === 'Pending Confirmation').length;
@@ -98,15 +113,35 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   const navSections = isAdmin ? adminNavSections : buyerNavSections;
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden">
-      <div className="fixed inset-0 bg-ink/50 backdrop-blur-xs" onClick={onClose} />
-      <aside className="relative z-10 w-[264px] max-w-[82vw] h-full bg-white border-r border-hairline flex flex-col animate-in slide-in-from-left duration-200">
-        <div className="h-[70px] px-4 flex items-center justify-between border-b border-hairline">
+    <div
+      className={cn(
+        'fixed inset-0 z-50 lg:hidden transition-all duration-300',
+        isOpen ? 'visible pointer-events-auto' : 'invisible pointer-events-none'
+      )}
+      aria-hidden={!isOpen}
+    >
+      {/* 1. Backdrop Overlay with smooth Fade transition */}
+      <div
+        className={cn(
+          'fixed inset-0 bg-ink/60 backdrop-blur-xs transition-opacity duration-300 ease-in-out',
+          isOpen ? 'opacity-100' : 'opacity-0'
+        )}
+        onClick={onClose}
+      />
+
+      {/* 2. Sliding Drawer Panel with smooth Slide transition */}
+      <aside
+        className={cn(
+          'relative z-10 w-[275px] max-w-[85vw] h-full bg-white border-r border-hairline flex flex-col shadow-2xl transition-transform duration-300 ease-out will-change-transform',
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        )}
+      >
+        <div className="h-[70px] px-4 flex items-center justify-between border-b border-hairline shrink-0">
           <Logo variant="on-light" size="md" href={isAdmin ? '/admin/dashboard' : '/portal/dashboard'} />
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-ink-secondary hover:text-ink"
+            className="p-2 text-ink-secondary hover:text-ink rounded-full hover:bg-offwhite transition-colors"
             aria-label="Close navigation"
           >
             <X className="w-5 h-5" />
@@ -137,9 +172,12 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={onClose}
+                    onClick={() => {
+                      // Smoothly close drawer on navigation click
+                      onClose();
+                    }}
                     className={cn(
-                      'flex items-center gap-3 w-full px-3 py-2 rounded-[2px] text-[13.5px] font-medium transition-colors',
+                      'flex items-center gap-3 w-full px-3 py-2.5 rounded-[3px] text-[13.5px] font-medium transition-colors',
                       isActive
                         ? 'bg-forest text-white'
                         : 'text-[#4B5751] hover:bg-offwhite hover:text-forest'
@@ -164,7 +202,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-hairline bg-offwhite space-y-2.5">
+        <div className="p-3 border-t border-hairline bg-offwhite space-y-2.5 shrink-0">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-forest shrink-0" />
             <div className="min-w-0">
