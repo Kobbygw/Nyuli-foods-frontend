@@ -27,8 +27,13 @@ import {
   UserPlus,
   Key,
   ShieldCheck,
+  Mail,
+  Send,
+  Copy,
+  Check,
+  RotateCw,
 } from 'lucide-react';
-import { MarketType, DeliveryMethod, User } from '@/types';
+import { MarketType, DeliveryMethod, User, AdminInvitation } from '@/types';
 
 export default function AdminSettingsPage() {
   const {
@@ -62,20 +67,33 @@ export default function AdminSettingsPage() {
     isActive: true,
   });
 
-  // Operations Team & Admin Personnel State
+  // Operations Team & Admin Invitations State
   const [adminUsers, setAdminUsers] = useState<User[]>([]);
+  const [invitations, setInvitations] = useState<AdminInvitation[]>([]);
   const [loadingAdmins, setLoadingAdmins] = useState(false);
-  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
-  const [creatingAdmin, setCreatingAdmin] = useState(false);
-  const [adminForm, setAdminForm] = useState({ name: '', email: '', password: '' });
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [sendingInvite, setSendingInvite] = useState(false);
+  const [inviteForm, setInviteForm] = useState({ name: '', email: '', roleTitle: '' });
+  const [devInviteBanner, setDevInviteBanner] = useState<{ email: string; url: string } | null>(null);
+  const [copiedDevUrl, setCopiedDevUrl] = useState(false);
+  const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
+  const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
   const [togglingAdminId, setTogglingAdminId] = useState<string | null>(null);
   const [deletingAdminId, setDeletingAdminId] = useState<string | null>(null);
 
   const loadAdminUsers = async () => {
     setLoadingAdmins(true);
     try {
-      const data = await api.adminUsers.list();
-      setAdminUsers(data);
+      const [staffRes, invitesRes] = await Promise.allSettled([
+        api.adminUsers.list(),
+        api.adminUsers.listInvitations(),
+      ]);
+      if (staffRes.status === 'fulfilled') {
+        setAdminUsers(staffRes.value);
+      }
+      if (invitesRes.status === 'fulfilled') {
+        setInvitations(invitesRes.value);
+      }
     } catch (err) {
       console.warn('Failed to load operations team list:', err);
     } finally {
@@ -104,32 +122,97 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleCreateAdminSubmit = async (e: React.FormEvent) => {
+  const handleSendInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminForm.name.trim() || !adminForm.email.trim() || !adminForm.password) {
-      showToast('Please provide name, email, and initial password.', 'error');
-      return;
-    }
-    if (adminForm.password.length < 8) {
-      showToast('Password must be at least 8 characters long.', 'error');
+    if (!inviteForm.name.trim() || !inviteForm.email.trim()) {
+      showToast('Please enter both full name and corporate email address.', 'error');
       return;
     }
 
-    setCreatingAdmin(true);
+    setSendingInvite(true);
     try {
-      const created = await api.adminUsers.create({
-        name: adminForm.name.trim(),
-        email: adminForm.email.trim().toLowerCase(),
-        password: adminForm.password,
+      const created = await api.adminUsers.invite({
+        name: inviteForm.name.trim(),
+        email: inviteForm.email.trim().toLowerCase(),
+        roleTitle: inviteForm.roleTitle.trim(),
       });
-      setAdminUsers((prev) => [...prev, created]);
-      showToast(`Admin account created for ${created.name} (${created.email}).`);
-      setIsAdminModalOpen(false);
-      setAdminForm({ name: '', email: '', password: '' });
+
+      setInvitations((prev) => [
+        created,
+        ...prev.filter((inv) => inv.id !== created.id && !(inv.email === created.email && inv.status === 'pending')),
+      ]);
+
+      if (created.emailSent) {
+        setDevInviteBanner(null);
+        showToast(`Invitation email sent to ${created.name} (${created.email}).`);
+      } else if (created.devInviteUrl) {
+        setDevInviteBanner({ email: created.email, url: created.devInviteUrl });
+        showToast(
+          `Invitation created for ${created.email}. Resend key not configured locally — copy the dev onboarding link below.`
+        );
+      } else {
+        showToast(
+          created.emailError ||
+            `Invitation saved for ${created.email}, but email delivery could not be confirmed.`,
+          'error'
+        );
+      }
+
+      setIsInviteModalOpen(false);
+      setInviteForm({ name: '', email: '', roleTitle: '' });
     } catch (err: any) {
-      showToast(err?.message || 'Failed to create admin account.', 'error');
+      showToast(err?.message || 'Failed to send administrator invitation.', 'error');
     } finally {
-      setCreatingAdmin(false);
+      setSendingInvite(false);
+    }
+  };
+
+  const handleResendInvitation = async (inv: AdminInvitation) => {
+    setResendingInviteId(inv.id);
+    try {
+      const updated = await api.adminUsers.resendInvitation(inv.id);
+      setInvitations((prev) => prev.map((item) => (item.id === inv.id ? updated : item)));
+      if (updated.emailSent) {
+        setDevInviteBanner(null);
+        showToast(`Fresh invitation email resent to ${updated.email}.`);
+      } else if (updated.devInviteUrl) {
+        setDevInviteBanner({ email: updated.email, url: updated.devInviteUrl });
+        showToast(`Invitation refreshed for ${updated.email}. Copy the dev onboarding link below.`);
+      } else {
+        showToast(updated.emailError || 'Invitation updated, but email delivery failed.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to resend invitation.', 'error');
+    } finally {
+      setResendingInviteId(null);
+    }
+  };
+
+  const handleRevokeInvitation = async (inv: AdminInvitation) => {
+    if (!confirm(`Revoke the pending onboarding invitation for "${inv.name}" (${inv.email})?`)) {
+      return;
+    }
+    setRevokingInviteId(inv.id);
+    try {
+      await api.adminUsers.revokeInvitation(inv.id);
+      setInvitations((prev) => prev.filter((item) => item.id !== inv.id));
+      showToast(`Invitation for ${inv.email} revoked.`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to revoke invitation.', 'error');
+    } finally {
+      setRevokingInviteId(null);
+    }
+  };
+
+  const handleCopyDevInvite = async () => {
+    if (!devInviteBanner?.url) return;
+    try {
+      await navigator.clipboard.writeText(devInviteBanner.url);
+      setCopiedDevUrl(true);
+      showToast('Onboarding link copied to clipboard.');
+      setTimeout(() => setCopiedDevUrl(false), 2000);
+    } catch {
+      showToast('Unable to copy automatically — please copy the link manually.', 'error');
     }
   };
 
@@ -487,24 +570,62 @@ export default function AdminSettingsPage() {
               </h3>
             </div>
             <p className="text-[13px] text-ink-secondary mt-1">
-              Provision and manage corporate administrator accounts for the trade desk, export documentation, and road logistics dispatch.
+              Invite and manage corporate administrator accounts for the trade desk, export documentation, and road logistics dispatch.
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => {
-              setAdminForm({ name: '', email: '', password: '' });
-              setIsAdminModalOpen(true);
+              setInviteForm({ name: '', email: '', roleTitle: '' });
+              setIsInviteModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors shadow-xs cursor-pointer shrink-0"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>+ Add Operations Admin</span>
+            <Send className="w-3.5 h-3.5" />
+            <span>Invite Operations Admin</span>
           </button>
         </div>
 
-        {/* Admin Team Members List */}
+        {/* Local Dev Onboarding Link Banner (only appears in non-prod when Resend API key isn't set) */}
+        {devInviteBanner && (
+          <div className="mb-5 p-4 rounded border border-amber-300 bg-amber-50/90 text-[12.5px] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-amber-900 font-semibold">
+                <Mail className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>Dev Onboarding Link Ready for {devInviteBanner.email}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDevInviteBanner(null)}
+                className="text-[11.5px] text-amber-800 hover:underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+            <p className="text-amber-900/80 text-[12px]">
+              <code className="bg-amber-100/80 px-1 py-0.5 rounded">RESEND_API_KEY</code> is not set in local dev, so no live email was sent. Copy or open this link to test the onboarding page:
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={devInviteBanner.url}
+                className="input-field bg-white text-[12px] font-mono flex-1 py-1.5"
+              />
+              <button
+                type="button"
+                onClick={handleCopyDevInvite}
+                className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[12px] font-medium px-3 py-1.5 rounded transition-colors cursor-pointer shrink-0"
+              >
+                {copiedDevUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedDevUrl ? 'Copied' : 'Copy Link'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Active Admin Team Members List */}
         {loadingAdmins ? (
           <div className="py-8 flex items-center justify-center gap-2 text-ink-secondary text-[13px]">
             <Loader2 className="w-4 h-4 animate-spin text-forest" />
@@ -611,6 +732,101 @@ export default function AdminSettingsPage() {
             })}
           </div>
         )}
+
+        {/* Pending & Expired Admin Invitations */}
+        {(() => {
+          const openInvitations = invitations.filter(
+            (inv) => inv.status === 'pending' || inv.status === 'expired'
+          );
+          if (openInvitations.length === 0) return null;
+
+          return (
+            <div className="mt-6 pt-5 border-t border-hairline">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-forest" />
+                  <h4 className="font-heading font-semibold text-[14px] text-ink">
+                    Pending Onboarding Invitations ({openInvitations.length})
+                  </h4>
+                </div>
+                <span className="text-[11.5px] text-ink-secondary">
+                  Invitees set their own password via single-use email link
+                </span>
+              </div>
+
+              <div className="divide-y divide-hairline bg-offwhite/50 border border-hairline rounded px-4">
+                {openInvitations.map((inv) => {
+                  const isExpired = inv.status === 'expired';
+                  const isResending = resendingInviteId === inv.id;
+                  const isRevoking = revokingInviteId === inv.id;
+                  const expiresDate = inv.expiresAt ? inv.expiresAt.split('T')[0] : '';
+
+                  return (
+                    <div
+                      key={inv.id}
+                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-ink text-[13.5px]">{inv.name}</span>
+                          {inv.roleTitle && (
+                            <span className="text-[11px] font-medium text-forest bg-sage/70 border border-forest/15 px-2 py-0.5 rounded">
+                              {inv.roleTitle}
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border ${
+                              isExpired
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : 'bg-gold-soft text-[#7A5908] border-gold/40'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>{isExpired ? 'Expired' : 'Invite Sent'}</span>
+                          </span>
+                        </div>
+                        <p className="text-[12px] text-ink-secondary">
+                          {inv.email} &bull; Invited by {inv.invitedByName}
+                          {expiresDate ? ` • ${isExpired ? 'Expired' : 'Valid until'} ${expiresDate}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end sm:self-auto">
+                        <button
+                          type="button"
+                          disabled={isResending || isRevoking}
+                          onClick={() => handleResendInvitation(inv)}
+                          className="text-[12px] font-medium px-3 py-1.5 rounded border border-forest/30 bg-white hover:bg-sage/40 text-forest transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                        >
+                          {isResending ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <RotateCw className="w-3 h-3" />
+                          )}
+                          <span>{isResending ? 'Sending...' : 'Resend Email'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isResending || isRevoking}
+                          onClick={() => handleRevokeInvitation(inv)}
+                          className="text-[12px] font-medium p-1.5 rounded border border-hairline bg-white hover:border-red-300 hover:bg-red-50 text-ink-secondary hover:text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                          title="Revoke invitation"
+                        >
+                          {isRevoking ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-600" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Modal: Create Delivery Method */}
@@ -745,28 +961,32 @@ export default function AdminSettingsPage() {
         </Modal>
       )}
 
-      {/* Modal: Provision Admin User */}
-      {isAdminModalOpen && (
+      {/* Modal: Invite Operations Administrator */}
+      {isInviteModalOpen && (
         <Modal
-          isOpen={isAdminModalOpen}
-          onClose={() => setIsAdminModalOpen(false)}
-          title="+ Provision Operations Administrator"
+          isOpen={isInviteModalOpen}
+          onClose={() => setIsInviteModalOpen(false)}
+          title="Invite Operations Administrator"
         >
-          <form onSubmit={handleCreateAdminSubmit} className="space-y-4">
-            <p className="text-[13px] text-ink-secondary leading-relaxed">
-              Create an administrative account for NYULI trade desk personnel. They will receive operational access to manage orders, produce catalogs, logistics corridors, and buyer KYC reviews.
-            </p>
+          <form onSubmit={handleSendInviteSubmit} className="space-y-4">
+            <div className="p-3.5 rounded bg-sage/40 border border-forest/15 text-[12.5px] text-ink-secondary leading-relaxed flex items-start gap-2.5">
+              <Mail className="w-4 h-4 text-forest shrink-0 mt-0.5" />
+              <p>
+                Enter the staff member&rsquo;s details below. NYULI Foods will dispatch a branded invitation email with a secure, single-use onboarding link where they will create their own password.
+              </p>
+            </div>
 
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Full Name &amp; Role Title *
+                Full Name *
               </label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Kwame Mensah — Logistics Dispatch Desk"
-                value={adminForm.name}
-                onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })}
+                minLength={2}
+                placeholder="e.g. Kwame Mensah"
+                value={inviteForm.name}
+                onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })}
                 className="input-field w-full text-[13px]"
               />
             </div>
@@ -779,52 +999,50 @@ export default function AdminSettingsPage() {
                 type="email"
                 required
                 placeholder="e.g. kwame@nyulifoods.com"
-                value={adminForm.email}
-                onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
+                value={inviteForm.email}
+                onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
                 className="input-field w-full text-[13px]"
               />
             </div>
 
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Initial Account Password * (Min 8 Characters)
+                Desk / Role Title <span className="text-ink-secondary font-normal">(Optional)</span>
               </label>
               <input
-                type="password"
-                required
-                minLength={8}
-                placeholder="••••••••••••"
-                value={adminForm.password}
-                onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
+                type="text"
+                placeholder="e.g. Logistics Dispatch Desk, Export Compliance Officer"
+                value={inviteForm.roleTitle}
+                onChange={(e) => setInviteForm({ ...inviteForm, roleTitle: e.target.value })}
                 className="input-field w-full text-[13px]"
               />
               <p className="text-[11px] text-ink-secondary mt-1">
-                Must be at least 8 characters long. The staff member can update their credentials after initial login.
+                Displayed in the onboarding invitation email and setup screen. Invitation links expire automatically after 72 hours.
               </p>
             </div>
 
             <div className="flex justify-end gap-2.5 pt-3 border-t border-hairline">
               <button
                 type="button"
-                onClick={() => setIsAdminModalOpen(false)}
+                onClick={() => setIsInviteModalOpen(false)}
                 className="border border-hairline hover:bg-offwhite px-4 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={creatingAdmin}
+                disabled={sendingInvite}
                 className="bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13px] font-medium transition-colors shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
-                {creatingAdmin ? (
+                {sendingInvite ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Provisioning Admin...</span>
+                    <span>Sending Invitation...</span>
                   </>
                 ) : (
                   <>
-                    <Shield className="w-3.5 h-3.5" />
-                    <span>Create Administrator Account</span>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send Invitation Email</span>
                   </>
                 )}
               </button>

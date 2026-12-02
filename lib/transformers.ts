@@ -14,6 +14,8 @@ import {
   DeliveryMethod,
   User,
   UserRole,
+  AdminInvitation,
+  AdminInvitationStatus,
 } from '@/types';
 
 // ==============================================================================
@@ -331,5 +333,22 @@ export function transformAdminUser(raw: any): User {
     buyerId: raw.buyer_id || raw.buyerId || undefined,
     isActive: raw.is_active ?? raw.isActive ?? true,
     createdAt: raw.created_at ?? raw.createdAt ?? '',
+  };
+}
+
+export function transformAdminInvitation(raw: any): AdminInvitation {
+  return {
+    id: raw.id || '',
+    email: raw.email || '',
+    name: raw.name || '',
+    roleTitle: raw.role_title ?? raw.roleTitle ?? '',
+    status: (raw.status || 'pending') as AdminInvitationStatus,
+    invitedByName: raw.invited_by_name ?? raw.invitedByName ?? 'NYULI Operations',
+    expiresAt: raw.expires_at ?? raw.expiresAt ?? '',
+    acceptedAt: raw.accepted_at ?? raw.acceptedAt ?? null,
+    createdAt: raw.created_at ?? raw.createdAt ?? '',
+    emailSent: raw.email_sent ?? raw.emailSent ?? null,
+    emailError: raw.email_error ?? raw.emailError ?? null,
+    devInviteUrl: raw.dev_invite_url ?? raw.devInviteUrl ?? null,
   };
 }

@@ -49,6 +49,9 @@ export function getBaseTitleForPath(
   if (pathname === '/pending-approval') {
     return 'Account Pending Verification | NYULI Foods';
   }
+  if (pathname.startsWith('/invite/accept')) {
+    return 'Admin Account Onboarding | NYULI Foods';
+  }
 
   // 3. Buyer Portal Routes
   if (pathname === '/portal/dashboard') {

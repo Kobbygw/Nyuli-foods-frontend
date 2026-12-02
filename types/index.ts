@@ -322,3 +322,29 @@ export interface SiteSectionResponse {
   is_published: boolean;
   updated_at: string;
 }
+
+export type AdminInvitationStatus = 'pending' | 'expired' | 'accepted' | 'revoked';
+
+export interface AdminInvitation {
+  id: string;
+  email: string;
+  name: string;
+  roleTitle: string;
+  status: AdminInvitationStatus;
+  invitedByName: string;
+  expiresAt: string;
+  acceptedAt?: string | null;
+  createdAt: string;
+  emailSent?: boolean | null;
+  emailError?: string | null;
+  devInviteUrl?: string | null;
+}
+
+export interface InvitationVerifyInfo {
+  valid: boolean;
+  name: string;
+  email: string;
+  roleTitle: string;
+  invitedByName: string;
+  expiresAt: string;
+}

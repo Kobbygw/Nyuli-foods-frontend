@@ -3,7 +3,7 @@
  * Connects the Next.js frontend to the FastAPI / Supabase backend engine.
  */
 
-import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User } from '@/types';
+import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo } from '@/types';
 import {
   transformProduct,
   toBackendProduct,
@@ -16,6 +16,7 @@ import {
   transformDeliveryMethod,
   toBackendDeliveryMethod,
   transformAdminUser,
+  transformAdminInvitation,
 } from './transformers';
 
 const API_BASE_URL =
@@ -98,6 +99,23 @@ export const api = {
     logout: () =>
       fetchAPI<{ message: string }>('/auth/logout', {
         method: 'POST',
+      }),
+    verifyInvitation: async (token: string): Promise<InvitationVerifyInfo> => {
+      const params = new URLSearchParams({ token });
+      const raw = await fetchAPI<any>(`/auth/invitations/verify?${params.toString()}`);
+      return {
+        valid: Boolean(raw.valid),
+        name: raw.name || '',
+        email: raw.email || '',
+        roleTitle: raw.role_title ?? raw.roleTitle ?? '',
+        invitedByName: raw.invited_by_name ?? raw.invitedByName ?? 'NYULI Operations',
+        expiresAt: raw.expires_at ?? raw.expiresAt ?? '',
+      };
+    },
+    acceptInvitation: (payload: { token: string; password: string; name?: string }) =>
+      fetchAPI<{ access_token: string; user: any }>('/auth/invitations/accept', {
+        method: 'POST',
+        body: JSON.stringify(payload),
       }),
   },
 
@@ -402,6 +420,36 @@ export const api = {
         body: JSON.stringify(data),
       });
       return transformAdminUser(raw);
+    },
+    listInvitations: async (): Promise<AdminInvitation[]> => {
+      const raw = await fetchAPI<any[]>('/admin/users/invitations');
+      return Array.isArray(raw) ? raw.map(transformAdminInvitation) : [];
+    },
+    invite: async (data: {
+      name: string;
+      email: string;
+      roleTitle?: string;
+    }): Promise<AdminInvitation> => {
+      const raw = await fetchAPI<any>('/admin/users/invite', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: data.name,
+          email: data.email,
+          role_title: data.roleTitle || '',
+        }),
+      });
+      return transformAdminInvitation(raw);
+    },
+    resendInvitation: async (inviteId: string): Promise<AdminInvitation> => {
+      const raw = await fetchAPI<any>(`/admin/users/invitations/${inviteId}/resend`, {
+        method: 'POST',
+      });
+      return transformAdminInvitation(raw);
+    },
+    revokeInvitation: async (inviteId: string): Promise<void> => {
+      await fetchAPI<void>(`/admin/users/invitations/${inviteId}`, {
+        method: 'DELETE',
+      });
     },
     toggleStatus: async (id: string, isActive: boolean): Promise<User> => {
       const raw = await fetchAPI<any>(`/admin/users/${id}/status`, {
