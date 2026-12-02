@@ -7,7 +7,7 @@ import { usePlatformStore } from '@/lib/store';
 export function getBaseTitleForPath(
   pathname: string,
   store?: {
-    products?: { id: string; name: string }[];
+    products?: { id: string; name: string; category?: string }[];
     orders?: { id: string }[];
     buyers?: { id: string; company?: string; contact?: string }[];
   }
@@ -21,7 +21,14 @@ export function getBaseTitleForPath(
     return 'About Us — Agrarian Heritage & Processing | NYULI Foods';
   }
   if (pathname === '/products') {
-    return 'Produce Catalog — Specifications & Grading | NYULI Foods';
+    return 'Produce Catalog — Specifications & Wholesale Supply | NYULI Foods';
+  }
+  if (pathname.startsWith('/products/')) {
+    const id = decodeURIComponent(pathname.replace('/products/', '').split('/')[0]);
+    const prod = store?.products?.find((p) => p.id === id);
+    return prod
+      ? `${prod.name}${prod.category ? ` — ${prod.category}` : ''} | NYULI Foods`
+      : '';
   }
   if (pathname === '/sustainability') {
     return 'Agricultural Sustainability & Community Impact | NYULI Foods';
@@ -152,6 +159,7 @@ export function DynamicTitleManager() {
     if (typeof document === 'undefined') return;
 
     const baseTitle = getBaseTitleForPath(pathname, { products, orders, buyers });
+    if (!baseTitle) return;
 
     // Prepend unread count badge for authenticated portals if > 0
     const myNotifs = (notifications || []).filter((n) => n.role === user?.role);

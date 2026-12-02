@@ -1,7 +1,14 @@
 import React from 'react';
-import Image from 'next/image';
+import type { Metadata } from 'next';
 import { ToastProvider } from '@/components/ui/Toast';
 import { Logo } from '@/components/ui/Logo';
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default function AuthLayout({
   children,

@@ -5,6 +5,7 @@ import './globals.css';
 import { ScrollRevealObserver } from '@/components/ui/ScrollRevealObserver';
 import { BackendSync } from '@/components/ui/BackendSync';
 import { DynamicTitleManager } from '@/components/ui/DynamicTitleManager';
+import { DEFAULT_SEO_DESCRIPTION, SITE_NAME, SITE_URL } from '@/lib/seo';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -28,12 +29,54 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     template: '%s | NYULI Foods',
-    default: 'NYULI Foods — Ghanaian Agricultural Processing & Export',
+    default: 'NYULI Foods — Ghanaian Agricultural Processing, Wholesale & Export',
   },
-  description:
-    'NYULI Foods connects Ghanaian agricultural potential with international food markets through high-grade processing, cold-chain logistics, and verified export documentation.',
+  description: DEFAULT_SEO_DESCRIPTION,
+  keywords: [
+    'NYULI Foods',
+    'Ghanaian agricultural produce',
+    'Ghana food processing',
+    'frozen yam Ghana',
+    'Pona yam export Ghana',
+    'Ghana wholesale food supplier',
+    'cold-chain produce delivery Ghana',
+    'Ghana agricultural export',
+    'shea butter export Ghana',
+    'raw cashew Ghana',
+  ],
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: 'NYULI Foods — Ghanaian Agricultural Processing, Wholesale & Export',
+    description: DEFAULT_SEO_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'NYULI Foods — Ghanaian Agricultural Processing, Wholesale & Export',
+    description: DEFAULT_SEO_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
@@ -42,6 +85,51 @@ export const metadata: Metadata = {
     apple: [
       { url: '/apple-icon.png', sizes: '180x180', type: 'image/png' },
     ],
+  },
+};
+
+const organizationJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: SITE_NAME,
+  url: SITE_URL,
+  logo: `${SITE_URL}/icon-512.png`,
+  description: DEFAULT_SEO_DESCRIPTION,
+  email: 'sales@nyulifoods.com',
+  address: {
+    '@type': 'PostalAddress',
+    addressCountry: 'GH',
+    addressRegion: 'Greater Accra',
+    addressLocality: 'Accra',
+  },
+  contactPoint: [
+    {
+      '@type': 'ContactPoint',
+      contactType: 'sales',
+      email: 'sales@nyulifoods.com',
+      availableLanguage: ['English'],
+    },
+    {
+      '@type': 'ContactPoint',
+      contactType: 'customer support',
+      email: 'support@nyulifoods.com',
+      availableLanguage: ['English'],
+    },
+  ],
+};
+
+const websiteJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: SITE_NAME,
+  url: SITE_URL,
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: {
+      '@type': 'EntryPoint',
+      urlTemplate: `${SITE_URL}/products?q={search_term_string}`,
+    },
+    'query-input': 'required name=search_term_string',
   },
 };
 
@@ -56,6 +144,14 @@ export default function RootLayout({
       className={`${inter.variable} ${manrope.variable} scroll-smooth`}
     >
       <body className="min-h-screen bg-offwhite text-ink">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+        />
         <Suspense fallback={null}>
           <DynamicTitleManager />
           <ScrollRevealObserver />

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { PublicFooter } from '@/components/public/PublicFooter';
@@ -21,6 +21,15 @@ export default function ProductsPublicPage() {
 
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get('q');
+    if (qParam) {
+      setSearchQuery(qParam);
+    }
+  }, []);
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
 
@@ -257,10 +266,14 @@ export default function ProductsPublicPage() {
                       >
                         Request Quote
                       </button>
-                      <span className="text-forest font-semibold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                        <span>Full Size &amp; Specs</span>
+                      <Link
+                        href={`/products/${encodeURIComponent(p.id)}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-forest font-semibold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform hover:underline"
+                      >
+                        <span>Full Specs</span>
                         <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
+                      </Link>
                     </div>
                   </div>
                 </article>
