@@ -128,6 +128,18 @@ export const api = {
       fetchAPI<{ message: string }>('/auth/logout', {
         method: 'POST',
       }),
+    verifyEmail: (token: string) =>
+      fetchAPI<{ verified: boolean; email: string; message: string }>('/auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      }),
+    resendVerification: () =>
+      fetchAPI<{ sent: boolean; already_verified: boolean; message: string }>(
+        '/auth/resend-verification',
+        {
+          method: 'POST',
+        }
+      ),
     verifyInvitation: async (token: string): Promise<InvitationVerifyInfo> => {
       const params = new URLSearchParams({ token });
       const raw = await fetchAPI<any>(`/auth/invitations/verify?${params.toString()}`);
@@ -223,6 +235,11 @@ export const api = {
         body: JSON.stringify(payload),
       });
       return transformBuyer(raw);
+    },
+    delete: async (id: string): Promise<void> => {
+      await fetchAPI<void>(`/buyers/${id}`, {
+        method: 'DELETE',
+      });
     },
   },
 

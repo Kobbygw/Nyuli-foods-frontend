@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -10,13 +10,14 @@ import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { api } from '@/lib/api';
 import { Buyer, BuyerStatus } from '@/types';
-import { ArrowLeft, Building2, ShieldCheck, Lock, Check, X, AlertTriangle, Loader2 } from 'lucide-react';
+import { ArrowLeft, Building2, ShieldCheck, Lock, Check, X, AlertTriangle, Loader2, Trash2 } from 'lucide-react';
 
 export default function AdminBuyerDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const id = params?.id as string;
 
-  const { buyers, orders, setBuyerStatus, saveBuyerInternalNote, syncFromBackend } = usePlatformStore();
+  const { buyers, orders, setBuyerStatus, saveBuyerInternalNote, deleteBuyer, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   const storeBuyer = buyers.find((b) => b.id === id);
@@ -27,6 +28,8 @@ export default function AdminBuyerDetailPage() {
   const [modalStatus, setModalStatus] = useState<BuyerStatus | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletingBuyer, setDeletingBuyer] = useState(false);
 
   useEffect(() => {
     if (storeBuyer) {
@@ -101,10 +104,27 @@ export default function AdminBuyerDetailPage() {
       saveBuyerInternalNote(buyer.id, internalNote);
       setLiveBuyer({ ...buyer, internalNotes: internalNote });
       showToast('Internal operations note saved to database.');
-    } catch (err: any) {
-      showToast(err.message || 'Failed to save internal note.', 'error');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save internal note.';
+      showToast(msg, 'error');
     } finally {
       setSavingNote(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!buyer) return;
+    setDeletingBuyer(true);
+    try {
+      await deleteBuyer(buyer.id);
+      showToast(`Buyer "${buyer.company}" and linked login credentials have been permanently deleted.`);
+      setDeleteModalOpen(false);
+      router.push('/admin/buyers');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete buyer account.';
+      showToast(msg, 'error');
+    } finally {
+      setDeletingBuyer(false);
     }
   };
 
@@ -285,12 +305,29 @@ export default function AdminBuyerDetailPage() {
                 <button
                   type="button"
                   onClick={() => setModalStatus('Suspended')}
-                  className="border border-red-200 text-red-700 hover:bg-red-50 text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5"
+                  className="border border-red-200 text-red-700 hover:bg-red-50 text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <AlertTriangle className="w-4 h-4" />
                   <span>Suspend Account</span>
                 </button>
               )}
+            </div>
+
+            <div className="pt-4 mt-2 border-t border-hairline flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[12.5px] font-semibold text-red-700">Permanent Removal</p>
+                <p className="text-[11.5px] text-ink-secondary">
+                  Deletes this buyer profile, login credentials, and any linked orders or documents.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteModalOpen(true)}
+                className="shrink-0 border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-700 text-[12.5px] font-medium px-3.5 py-2 rounded transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Buyer</span>
+              </button>
             </div>
           </div>
 
@@ -357,6 +394,68 @@ export default function AdminBuyerDetailPage() {
             {updatingStatus && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{updatingStatus ? 'Updating...' : 'Confirm Transition'}</span>
           </button>
+        </div>
+      </Modal>
+
+      {/* Delete Buyer Confirmation Modal */}
+      <Modal
+        isOpen={deleteModalOpen}
+        onClose={() => !deletingBuyer && setDeleteModalOpen(false)}
+        title="Permanently Delete Buyer Account"
+        maxWidth="sm"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="font-heading font-semibold text-[15.5px] text-ink">
+                Delete {buyer.company}?
+              </h4>
+              <p className="text-[13px] text-ink-secondary leading-relaxed">
+                This permanently removes <strong className="text-ink">{buyer.company}</strong> ({buyer.email}) and revokes their portal login.
+                {bOrders.length > 0 && (
+                  <>
+                    {' '}
+                    It will also delete <strong className="text-red-700">{bOrders.length} associated order{bOrders.length === 1 ? '' : 's'}</strong> and linked trade documents.
+                  </>
+                )}
+              </p>
+              <p className="text-[12px] text-red-700 font-medium">
+                This action cannot be undone.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-hairline flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              disabled={deletingBuyer}
+              onClick={() => setDeleteModalOpen(false)}
+              className="px-4 py-2 text-[13px] font-medium border border-hairline rounded hover:bg-offwhite text-ink transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deletingBuyer}
+              onClick={handleConfirmDelete}
+              className="px-4 py-2 text-[13px] font-medium bg-red-600 hover:bg-red-700 text-white rounded transition-colors inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer"
+            >
+              {deletingBuyer ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Deleting...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Permanently Delete</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </Modal>
     </div>

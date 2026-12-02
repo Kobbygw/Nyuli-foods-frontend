@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
+import { Buyer } from '@/types';
 import {
   ArrowRight,
   Users,
@@ -14,15 +17,36 @@ import {
   RefreshCw,
   Search,
   X,
+  Trash2,
+  AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 
 function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
-  const { buyers, orders, syncFromBackend } = usePlatformStore();
+  const { buyers, orders, deleteBuyer, syncFromBackend } = usePlatformStore();
+  const { showToast } = useToast();
   const [syncing, setSyncing] = useState(false);
   const [search, setSearch] = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'domestic' | 'international'>('ALL');
   const [accountTypeFilter, setAccountTypeFilter] = useState<'ALL' | 'individual' | 'company'>('ALL');
+  const [buyerToDelete, setBuyerToDelete] = useState<Buyer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!buyerToDelete) return;
+    setDeleting(true);
+    try {
+      await deleteBuyer(buyerToDelete.id);
+      showToast(`Buyer "${buyerToDelete.company}" has been permanently deleted.`);
+      setBuyerToDelete(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete buyer.';
+      showToast(msg, 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     Promise.resolve()
@@ -324,13 +348,24 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                           {b.registeredDate}
                         </td>
                         <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                          <Link
-                            href={`/admin/buyers/${b.id}`}
-                            className="inline-flex items-center gap-1 text-forest font-medium hover:underline text-[13px]"
-                          >
-                            <span>Review</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
+                          <div className="inline-flex items-center gap-3">
+                            <Link
+                              href={`/admin/buyers/${b.id}`}
+                              className="inline-flex items-center gap-1 text-forest font-medium hover:underline text-[13px]"
+                            >
+                              <span>Review</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => setBuyerToDelete(b)}
+                              className="inline-flex items-center gap-1 text-red-600 hover:text-red-700 font-medium hover:underline text-[13px] cursor-pointer"
+                              title={`Delete ${b.company}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -341,6 +376,74 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
           </div>
         )}
       </div>
+
+      {/* Delete Buyer Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(buyerToDelete)}
+        onClose={() => !deleting && setBuyerToDelete(null)}
+        title="Permanently Delete Buyer Account"
+        maxWidth="sm"
+      >
+        {buyerToDelete && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1.5">
+                <h4 className="font-heading font-semibold text-[15.5px] text-ink">
+                  Delete {buyerToDelete.company}?
+                </h4>
+                <p className="text-[13px] text-ink-secondary leading-relaxed">
+                  This permanently removes <strong className="text-ink">{buyerToDelete.company}</strong> ({buyerToDelete.email}) and revokes their portal login.
+                  {orders.filter((o) => o.buyerId === buyerToDelete.id).length > 0 && (
+                    <>
+                      {' '}
+                      It will also remove{' '}
+                      <strong className="text-red-700">
+                        {orders.filter((o) => o.buyerId === buyerToDelete.id).length} associated order(s)
+                      </strong>{' '}
+                      and linked documents.
+                    </>
+                  )}
+                </p>
+                <p className="text-[12px] text-red-700 font-medium">
+                  This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-hairline flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setBuyerToDelete(null)}
+                className="px-4 py-2 text-[13px] font-medium border border-hairline rounded hover:bg-offwhite text-ink transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 text-[13px] font-medium bg-red-600 hover:bg-red-700 text-white rounded transition-colors inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Permanently Delete</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

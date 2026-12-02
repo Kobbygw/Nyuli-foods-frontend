@@ -166,6 +166,7 @@ export default function RegisterPage() {
               : authData.user.company || cleanCompany,
             initials: initials || 'U',
             buyerId: authData.user.buyer_id || undefined,
+            emailVerified: authData.user.email_verified ?? false,
           };
 
           if (authData.access_token) {

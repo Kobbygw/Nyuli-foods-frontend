@@ -9,6 +9,7 @@ export interface User {
   initials: string;
   buyerId?: string;
   isActive?: boolean;
+  emailVerified?: boolean;
   createdAt?: string;
 }
 

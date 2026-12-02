@@ -63,6 +63,7 @@ interface PlatformStore {
   setBuyerStatus: (buyerId: string, status: BuyerStatus) => void;
   saveBuyerInternalNote: (buyerId: string, note: string) => void;
   updateBuyerProfile: (buyerId: string, data: Partial<Buyer>) => Promise<Buyer>;
+  deleteBuyer: (buyerId: string) => Promise<void>;
 
   // Orders & Shipments
   orders: Order[];
@@ -392,6 +393,22 @@ export const usePlatformStore = create<PlatformStore>()(
           const current = get().buyers.find((b) => b.id === buyerId);
           return current as Buyer;
         }
+      },
+
+      deleteBuyer: async (buyerId) => {
+        await api.buyers.delete(buyerId);
+        set((state) => {
+          const removedOrderIds = new Set(
+            state.orders.filter((o) => o.buyerId === buyerId).map((o) => o.id)
+          );
+          return {
+            buyers: state.buyers.filter((b) => b.id !== buyerId),
+            orders: state.orders.filter((o) => o.buyerId !== buyerId),
+            documents: state.documents.filter(
+              (d) => d.buyerId !== buyerId && !removedOrderIds.has(d.orderId)
+            ),
+          };
+        });
       },
 
       // Orders

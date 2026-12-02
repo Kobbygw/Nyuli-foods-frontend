@@ -63,6 +63,7 @@ function LoginFormContent() {
         company: data.user.company || (data.user.role === 'admin' ? 'NYULI Operations' : ''),
         initials: initials || 'U',
         buyerId: data.user.buyer_id || undefined,
+        emailVerified: data.user.email_verified ?? true,
       };
 
       if (data.access_token) {

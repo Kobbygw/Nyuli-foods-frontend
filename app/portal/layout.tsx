@@ -6,6 +6,7 @@ import { Topbar } from '@/components/shell/Topbar';
 import { MobileDrawer } from '@/components/shell/MobileDrawer';
 import { ToastProvider } from '@/components/ui/Toast';
 import { SessionGuard } from '@/components/ui/SessionGuard';
+import { EmailVerificationBanner } from '@/components/ui/EmailVerificationBanner';
 import { usePathname } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -76,6 +77,7 @@ export default function BuyerPortalLayout({
             onOpenMobileMenu={() => setMobileDrawerOpen(true)}
           />
           <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto overflow-x-clip">
+            <EmailVerificationBanner />
             {children}
           </main>
         </div>
