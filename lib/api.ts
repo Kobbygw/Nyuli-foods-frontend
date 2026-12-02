@@ -129,6 +129,22 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+    forgotPassword: (email: string) =>
+      fetchAPI<{ message: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }),
+    verifyPasswordReset: (token: string) => {
+      const params = new URLSearchParams({ token });
+      return fetchAPI<{ valid: boolean; email: string }>(
+        `/auth/reset-password/verify?${params.toString()}`
+      );
+    },
+    resetPassword: (payload: { token: string; password: string }) =>
+      fetchAPI<{ message: string }>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
   },
 
   // Produce Catalog
