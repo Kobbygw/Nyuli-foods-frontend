@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Mail, Phone, MapPin, Anchor, ExternalLink, Shield } from 'lucide-react';
+import { Mail, Phone, MapPin, ExternalLink, Shield } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Logo } from '@/components/ui/Logo';
 import { usePlatformStore } from '@/lib/store';
@@ -107,30 +107,40 @@ export function PublicFooter() {
               </ul>
             </div>
 
-            {/* Column 4: Contact & Operations */}
+            {/* Column 4: Head Office & Contact */}
             <div className="lg:col-span-3 space-y-3">
               <p className="font-heading font-semibold text-[13px] uppercase tracking-[0.1em] text-gold">
-                Operations &amp; Port
+                Head Office &amp; Contact
               </p>
               <div className="space-y-2.5 text-[13px] text-white/75">
                 <div className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                  <span>{contact.coastalHubAddress || 'Port of Tema Export Cold Storage Facility, Greater Accra, Ghana'}</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Anchor className="w-4 h-4 text-gold shrink-0" />
-                  <span>Discharge Origin: Port of Tema (GH TEM)</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Mail className="w-4 h-4 text-gold shrink-0" />
-                  <a href={`mailto:${contact.email || 'sales@nyulifoods.com'}`} className="hover:text-white transition-colors">
-                    {contact.email || 'sales@nyulifoods.com'}
-                  </a>
+                  <div className="space-y-0.5 leading-snug">
+                    <p>{contact.processingPlantAddress || DEFAULT_CONTACT_INFO.processingPlantAddress}</p>
+                    <p className="text-white/65 text-[12.5px]">
+                      {contact.poBox || DEFAULT_CONTACT_INFO.poBox}
+                      {(contact.gpsAddress || DEFAULT_CONTACT_INFO.gpsAddress) && (
+                        <> &nbsp;|&nbsp; GPS: {contact.gpsAddress || DEFAULT_CONTACT_INFO.gpsAddress}</>
+                      )}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Phone className="w-4 h-4 text-gold shrink-0" />
-                  <a href={`tel:${(contact.phone || '+233 30 200 0000').replace(/[^0-9+]/g, '')}`} className="hover:text-white transition-colors">
-                    {contact.phone || '+233 30 200 0000'}
+                  <a
+                    href={`tel:${(contact.phone || DEFAULT_CONTACT_INFO.phone).replace(/[^0-9+]/g, '')}`}
+                    className="hover:text-white transition-colors"
+                  >
+                    {contact.phone || DEFAULT_CONTACT_INFO.phone}
+                  </a>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Mail className="w-4 h-4 text-gold shrink-0" />
+                  <a
+                    href={`mailto:${contact.email || DEFAULT_CONTACT_INFO.email}`}
+                    className="hover:text-white transition-colors"
+                  >
+                    {contact.email || DEFAULT_CONTACT_INFO.email}
                   </a>
                 </div>
               </div>
@@ -143,7 +153,7 @@ export function PublicFooter() {
             <p className="flex items-center gap-2">
               <span>Origin Value Addition</span>
               <span>&bull;</span>
-              <span>Accra, Republic of Ghana</span>
+              <span>Kumasi, Republic of Ghana</span>
             </p>
           </div>
         </div>

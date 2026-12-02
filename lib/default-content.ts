@@ -219,10 +219,12 @@ export const DEFAULT_CERTIFICATIONS: CertificationItem[] = [
 ];
 
 export const DEFAULT_CONTACT_INFO: ContactInfoContent = {
-  phone: '+233 30 200 0000',
-  phoneWhatsApp: '+233 24 123 4567',
+  phone: '+233 24 450 2917',
+  phoneWhatsApp: '+233 24 450 2917',
   email: 'sales@nyulifoods.com',
-  supportEmail: 'support@nyulifoods.com',
-  processingPlantAddress: 'Accra, Ghana',
-  coastalHubAddress: 'Greater Accra Region, Ghana',
+  supportEmail: 'sales@nyulifoods.com',
+  processingPlantAddress: 'Plot 54, Aburaso — Gyabeng Street',
+  poBox: 'P.O. Box NT 100, Kumasi, Ghana',
+  gpsAddress: 'AK-W535-55450',
+  coastalHubAddress: 'P.O. Box NT 100, Kumasi, Ghana | GPS: AK-W535-55450',
 };

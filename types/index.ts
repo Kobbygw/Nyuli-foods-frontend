@@ -314,6 +314,8 @@ export interface ContactInfoContent {
   email: string;
   supportEmail: string;
   processingPlantAddress: string;
+  poBox?: string;
+  gpsAddress?: string;
   coastalHubAddress: string;
 }
 

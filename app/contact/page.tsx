@@ -13,7 +13,6 @@ import {
   Mail,
   Phone,
   Clock,
-  Anchor,
   CheckCircle2,
   Send,
   ArrowRight,
@@ -139,7 +138,7 @@ export default function ContactPage() {
     setNotes('');
   };
 
-  const phoneHref = `tel:${(contact.phone || '').replace(/[^\d+]/g, '')}`;
+  const phoneHref = `tel:${(contact.phone || DEFAULT_CONTACT_INFO.phone).replace(/[^\d+]/g, '')}`;
 
   return (
     <div className="min-h-screen bg-white text-ink flex flex-col w-full max-w-full overflow-x-clip">
@@ -419,25 +418,31 @@ export default function ContactPage() {
                     <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
                       <MapPin className="w-4 h-4" />
                     </div>
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-ink">Headquarters &amp; Operations</p>
+                    <div className="space-y-0.5">
+                      <p className="text-[13.5px] font-semibold text-ink">Head Office &amp; Address</p>
                       <p className="text-[13px] text-ink-muted">
-                        {contact.processingPlantAddress || 'Accra, Ghana'}
+                        {contact.processingPlantAddress || DEFAULT_CONTACT_INFO.processingPlantAddress}
+                      </p>
+                      <p className="text-[13px] text-ink-muted">
+                        {contact.poBox || DEFAULT_CONTACT_INFO.poBox}
+                        {(contact.gpsAddress || DEFAULT_CONTACT_INFO.gpsAddress) && (
+                          <> &nbsp;|&nbsp; GPS: <span className="font-mono text-ink">{contact.gpsAddress || DEFAULT_CONTACT_INFO.gpsAddress}</span></>
+                        )}
                       </p>
                     </div>
                   </div>
 
-                  {contact.coastalHubAddress && (
-                    <div className="flex items-start gap-3.5">
-                      <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
-                        <Anchor className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="text-[13.5px] font-semibold text-ink">Export &amp; Logistics Hub</p>
-                        <p className="text-[13px] text-ink-muted">{contact.coastalHubAddress}</p>
-                      </div>
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
+                      <Phone className="w-4 h-4" />
                     </div>
-                  )}
+                    <div>
+                      <p className="text-[13.5px] font-semibold text-ink">Direct Telephone</p>
+                      <a href={phoneHref} className="text-[13px] text-forest hover:underline">
+                        {contact.phone || DEFAULT_CONTACT_INFO.phone}
+                      </a>
+                    </div>
+                  </div>
 
                   <div className="flex items-start gap-3.5">
                     <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
@@ -446,27 +451,13 @@ export default function ContactPage() {
                     <div>
                       <p className="text-[13.5px] font-semibold text-ink">Trade Desk Email</p>
                       <a
-                        href={`mailto:${contact.email || 'sales@nyulifoods.com'}`}
+                        href={`mailto:${contact.email || DEFAULT_CONTACT_INFO.email}`}
                         className="text-[13px] text-forest hover:underline"
                       >
-                        {contact.email || 'sales@nyulifoods.com'}
+                        {contact.email || DEFAULT_CONTACT_INFO.email}
                       </a>
                     </div>
                   </div>
-
-                  {contact.phone && (
-                    <div className="flex items-start gap-3.5">
-                      <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
-                        <Phone className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="text-[13.5px] font-semibold text-ink">Direct Telephone</p>
-                        <a href={phoneHref} className="text-[13px] text-forest hover:underline">
-                          {contact.phone}
-                        </a>
-                      </div>
-                    </div>
-                  )}
 
                   <div className="flex items-start gap-3.5">
                     <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">

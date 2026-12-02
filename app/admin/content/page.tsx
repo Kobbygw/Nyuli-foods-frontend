@@ -1188,20 +1188,20 @@ export default function AdminContentPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Official Head Office Phone
+                Official Head Office Telephone
               </label>
               <input
                 type="text"
                 value={contactForm.phone}
                 onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
                 className="input-field"
-                placeholder="+233 30 200 0000"
+                placeholder="+233 24 450 2917"
               />
             </div>
 
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                WhatsApp Dispatch / Commercial Hotline
+                WhatsApp / Commercial Hotline
               </label>
               <input
                 type="text"
@@ -1210,7 +1210,7 @@ export default function AdminContentPage() {
                   setContactForm({ ...contactForm, phoneWhatsApp: e.target.value })
                 }
                 className="input-field"
-                placeholder="+233 24 123 4567"
+                placeholder="+233 24 450 2917"
               />
             </div>
 
@@ -1229,7 +1229,7 @@ export default function AdminContentPage() {
 
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Operations &amp; Logistics Desk Email
+                Operations &amp; Support Email
               </label>
               <input
                 type="email"
@@ -1238,13 +1238,13 @@ export default function AdminContentPage() {
                   setContactForm({ ...contactForm, supportEmail: e.target.value })
                 }
                 className="input-field"
-                placeholder="operations@nyulifoods.com"
+                placeholder="sales@nyulifoods.com"
               />
             </div>
 
             <div className="sm:col-span-2">
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Central Agro-Processing Facility (Techiman Plant)
+                Head Office Street Address
               </label>
               <input
                 type="text"
@@ -1253,22 +1253,37 @@ export default function AdminContentPage() {
                   setContactForm({ ...contactForm, processingPlantAddress: e.target.value })
                 }
                 className="input-field"
-                placeholder="Techiman Agro-Processing Industrial Zone, Bono East Region, Ghana"
+                placeholder="Plot 54, Aburaso — Gyabeng Street"
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Coastal Export Logistics &amp; Staging Hub (Tema)
+                Postal Address (P.O. Box &amp; City)
               </label>
               <input
                 type="text"
-                value={contactForm.coastalHubAddress}
+                value={contactForm.poBox || ''}
                 onChange={(e) =>
-                  setContactForm({ ...contactForm, coastalHubAddress: e.target.value })
+                  setContactForm({ ...contactForm, poBox: e.target.value })
                 }
                 className="input-field"
-                placeholder="Port of Tema Export Cold Storage Facility, Greater Accra, Ghana"
+                placeholder="P.O. Box NT 100, Kumasi, Ghana"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                GhanaPost GPS Digital Address
+              </label>
+              <input
+                type="text"
+                value={contactForm.gpsAddress || ''}
+                onChange={(e) =>
+                  setContactForm({ ...contactForm, gpsAddress: e.target.value })
+                }
+                className="input-field"
+                placeholder="AK-W535-55450"
               />
             </div>
           </div>
