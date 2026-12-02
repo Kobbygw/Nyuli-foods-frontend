@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
 import {
   Trash2,
   Upload,
@@ -93,6 +94,7 @@ export default function CheckoutPage() {
   const [payMethod, setPayMethod] = useState<'PO' | 'Online'>('PO');
 
   const [notes, setNotes] = useState('');
+  const [poFile, setPoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -161,6 +163,31 @@ export default function CheckoutPage() {
         digitalAddress: marketType === 'domestic' ? digitalAddress.trim() : undefined,
         deliveryMethod: marketType === 'domestic' ? deliveryMethod : undefined,
       });
+
+      // If buyer attached an official Purchase Order file, upload & link it to the order
+      if (poFile && marketType === 'international' && payMethod === 'PO') {
+        try {
+          const uploaded = await api.upload.document(poFile);
+          const formattedSize =
+            poFile.size >= 1024 * 1024
+              ? `${(poFile.size / (1024 * 1024)).toFixed(1)} MB`
+              : `${Math.max(1, Math.round(poFile.size / 1024))} KB`;
+          await api.documents.create({
+            name: poFile.name,
+            type: 'Purchase Order',
+            orderId: order.id,
+            buyerId: order.buyerId,
+            size: formattedSize,
+            storagePath: uploaded.key || uploaded.url,
+          });
+        } catch (uploadErr) {
+          console.warn('Purchase order file attachment note:', uploadErr);
+          showToast(
+            'Order submitted, but the PO attachment could not be uploaded. You can share it with our desk by email.',
+            'error'
+          );
+        }
+      }
 
       showToast(
         marketType === 'domestic'
@@ -652,7 +679,17 @@ export default function CheckoutPage() {
                 <Upload className="w-4 h-4 text-forest" />
                 <span>Upload Official Purchase Order (PDF / DOCX)</span>
               </label>
-              <input type="file" className="text-[13px] text-ink-secondary" />
+              <input
+                type="file"
+                accept=".pdf,.docx,.jpg,.jpeg,.png"
+                onChange={(e) => setPoFile(e.target.files?.[0] || null)}
+                className="text-[13px] text-ink-secondary"
+              />
+              {poFile && (
+                <p className="text-[11.5px] text-forest mt-1.5 font-medium">
+                  Attached: {poFile.name}
+                </p>
+              )}
             </div>
           )}
         </div>

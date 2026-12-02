@@ -121,6 +121,7 @@ export interface Buyer {
 }
 
 export type DocumentType =
+  | 'Purchase Order'
   | 'Proforma Invoice'
   | 'Commercial Invoice'
   | 'Packing List'
@@ -137,6 +138,8 @@ export interface ExportDocument {
   buyerId: string;
   date: string;
   size?: string;
+  storagePath?: string;
+  hasFile?: boolean;
   issuer?: string;
   status?: 'Official & Sealed' | 'Customs Cleared' | 'Verified' | 'Proforma' | 'Draft';
   certificateNo?: string;

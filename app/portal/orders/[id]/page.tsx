@@ -64,19 +64,14 @@ export default function OrderTrackingPage() {
     }
   };
 
-  const handleDownload = (docName: string, docType?: string) => {
-    if (!order) return;
-    const certText = `NYULI FOODS EXPORT OPERATIONS DESK\nCertified Statutory Trade Document\n\nConsignment ID: ${order.id}\nDocument: ${docName}\nClassification: ${docType || 'Statutory Export Certificate'}\nDischarge Port: ${order.destination}\nExporter: NYULI Foods Limited, Tema Port Operations, Ghana\nStatus: PPRSD Phytosanitary Clearance Authenticated\nIssued: ${new Date().toISOString()}\n`;
-    const blob = new Blob([certText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = docName.endsWith('.pdf') ? docName.replace('.pdf', '.txt') : `${docName}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast(`Downloaded certified copy: ${docName}`);
+  const handleDownload = async (docId: string, docName: string) => {
+    try {
+      await api.documents.download(docId, docName);
+      showToast(`Downloaded ${docName}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to download document.';
+      showToast(msg, 'error');
+    }
   };
 
   if (loading) {
@@ -192,7 +187,7 @@ export default function OrderTrackingPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleDownload(doc.name, doc.type)}
+                      onClick={() => handleDownload(doc.id, doc.name)}
                       className="inline-flex items-center gap-1.5 border border-hairline hover:border-forest text-forest text-[12.5px] font-medium px-3 py-1.5 rounded shrink-0 transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />

@@ -337,6 +337,54 @@ export const api = {
       fetchAPI<void>(`/documents/${id}`, {
         method: 'DELETE',
       }),
+    download: async (id: string, fallbackFilename = 'document.pdf'): Promise<void> => {
+      const url = `${API_BASE_URL}/documents/${encodeURIComponent(id)}/download`;
+      const headers = new Headers();
+      if (typeof window !== 'undefined') {
+        const token =
+          localStorage.getItem('nyuli_access_token') ||
+          document.cookie
+            .split('; ')
+            .find((row) => row.startsWith('nyuli_access_token='))
+            ?.split('=')[1];
+        if (token) {
+          headers.set('Authorization', `Bearer ${token}`);
+        }
+      }
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers,
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        let detail = `Download failed (${response.status})`;
+        try {
+          const errJson = await response.json();
+          if (typeof errJson.detail === 'string' && errJson.detail) {
+            detail = errJson.detail;
+          }
+        } catch {
+          // ignore
+        }
+        throw new Error(detail);
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get('content-disposition') || '';
+      const match = disposition.match(/filename="?([^"]+)"?/i);
+      const filename = match?.[1] || fallbackFilename;
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+    },
   },
 
   // Cold-Chain Telemetry Radar

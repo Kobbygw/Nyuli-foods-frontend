@@ -83,6 +83,9 @@ export default function AdminOrderDetailPage() {
   // Doc Upload State
   const [docType, setDocType] = useState<DocumentType>('Phytosanitary Certificate');
   const [docFile, setDocFile] = useState<File | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   // Synchronize local form inputs whenever the order updates
   useEffect(() => {
@@ -216,17 +219,51 @@ export default function AdminOrderDetailPage() {
     }
   };
 
-  const handleDocUpload = (e: React.FormEvent) => {
+  const formatFileSize = (bytes: number): string => {
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  };
+
+  const handleDocUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    const fileName = docFile?.name || `${docType.replace(/\s+/g, '_')}_${order.id}.pdf`;
-    uploadDocument({
-      name: fileName,
-      type: docType,
-      orderId: order.id,
-      buyerId: order.buyerId,
-    });
-    showToast(`${docType} uploaded and published to buyer vault.`);
-    setDocFile(null);
+    if (!docFile) {
+      showToast('Please choose a PDF, Word, or image file to upload.', 'error');
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      const uploaded = await api.upload.document(docFile);
+      await uploadDocument({
+        name: docFile.name,
+        type: docType,
+        orderId: order.id,
+        buyerId: order.buyerId,
+        size: formatFileSize(docFile.size),
+        storagePath: uploaded.key || uploaded.url,
+      });
+      showToast(`${docType} uploaded and published to buyer vault.`);
+      setDocFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Document upload failed.';
+      showToast(msg, 'error');
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleDocDownload = async (docId: string, docName: string) => {
+    setDownloadingDocId(docId);
+    try {
+      await api.documents.download(docId, docName);
+      showToast(`Downloaded ${docName}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to download document.';
+      showToast(msg, 'error');
+    } finally {
+      setDownloadingDocId(null);
+    }
   };
 
   return (
@@ -377,7 +414,9 @@ export default function AdminOrderDetailPage() {
                 </select>
 
                 <input
+                  ref={fileInputRef}
                   type="file"
+                  accept=".pdf,.docx,.jpg,.jpeg,.png"
                   onChange={(e) => setDocFile(e.target.files?.[0] || null)}
                   className="text-[12.5px] text-ink-secondary self-center"
                 />
@@ -385,17 +424,27 @@ export default function AdminOrderDetailPage() {
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors shadow-xs"
+                disabled={uploadingDoc || !docFile}
+                className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
-                <Upload className="w-4 h-4" />
-                <span>Upload Document to Buyer Vault</span>
+                {uploadingDoc ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Uploading Document...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" />
+                    <span>Upload Document to Buyer Vault</span>
+                  </>
+                )}
               </button>
             </form>
 
             <div className="divide-y divide-hairline border-t border-hairline">
               {orderDocs.length === 0 ? (
                 <p className="py-4 text-[13.5px] text-ink-secondary">
-                  No export documents uploaded for this order yet.
+                  No documents uploaded for this order yet.
                 </p>
               ) : (
                 orderDocs.map((d) => (
@@ -403,16 +452,17 @@ export default function AdminOrderDetailPage() {
                     <div className="min-w-0">
                       <p className="font-medium text-ink truncate">{d.type}</p>
                       <p className="text-[12px] text-ink-secondary truncate tabular-nums">
-                        {d.name} · Uploaded {d.date}
+                        {d.name} &bull; {d.size || 'File'} &bull; Uploaded {d.date}
                       </p>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <button
                         type="button"
-                        onClick={() => showToast(`Downloading ${d.name}...`)}
-                        className="text-forest font-medium text-[12.5px] hover:underline"
+                        disabled={downloadingDocId === d.id}
+                        onClick={() => handleDocDownload(d.id, d.name)}
+                        className="text-forest font-medium text-[12.5px] hover:underline disabled:opacity-50 cursor-pointer"
                       >
-                        Download
+                        {downloadingDocId === d.id ? 'Downloading...' : 'Download'}
                       </button>
                       <button
                         type="button"

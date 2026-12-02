@@ -4,10 +4,12 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
 
 export default function BuyerDocumentsPage() {
-  const { documents, user, syncFromBackend } = usePlatformStore();
+  const { documents, buyers, user, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     syncFromBackend();
@@ -16,9 +18,11 @@ export default function BuyerDocumentsPage() {
   const [search, setSearch] = useState('');
   const [docType, setDocType] = useState('ALL');
 
+  const activeBuyerId = user.buyerId || buyers.find((b) => b.email === user.email)?.id;
+
   const myDocs = useMemo(() => {
-    return documents.filter((d) => d.buyerId === user.buyerId);
-  }, [documents, user.buyerId]);
+    return documents.filter((d) => !activeBuyerId || d.buyerId === activeBuyerId);
+  }, [documents, activeBuyerId]);
 
   const filteredDocs = useMemo(() => {
     return myDocs.filter((d) => {
@@ -31,8 +35,17 @@ export default function BuyerDocumentsPage() {
     });
   }, [myDocs, search, docType]);
 
-  const handleDownload = (name: string) => {
-    showToast(`Downloading ${name}...`);
+  const handleDownload = async (id: string, name: string) => {
+    setDownloadingId(id);
+    try {
+      await api.documents.download(id, name);
+      showToast(`Downloaded ${name}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to download document.';
+      showToast(msg, 'error');
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   return (
@@ -60,11 +73,14 @@ export default function BuyerDocumentsPage() {
           className="input-field sm:w-[200px]"
         >
           <option value="ALL">All Document Types</option>
+          <option value="Purchase Order">Purchase Order</option>
           <option value="Proforma Invoice">Proforma Invoice</option>
           <option value="Commercial Invoice">Commercial Invoice</option>
           <option value="Packing List">Packing List</option>
           <option value="Phytosanitary Certificate">Phytosanitary Certificate</option>
           <option value="Bill of Lading">Bill of Lading</option>
+          <option value="Air Waybill">Air Waybill</option>
+          <option value="Other Documents">Other Documents</option>
         </select>
       </div>
 
@@ -98,10 +114,11 @@ export default function BuyerDocumentsPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleDownload(d.name)}
-                    className="text-forest font-semibold hover:underline"
+                    disabled={downloadingId === d.id}
+                    onClick={() => handleDownload(d.id, d.name)}
+                    className="text-forest font-semibold hover:underline disabled:opacity-50 cursor-pointer"
                   >
-                    Download PDF
+                    {downloadingId === d.id ? 'Downloading...' : 'Download'}
                   </button>
                 </div>
               </div>
@@ -145,10 +162,11 @@ export default function BuyerDocumentsPage() {
                     <td className="py-3.5 px-5 text-right">
                       <button
                         type="button"
-                        onClick={() => handleDownload(d.name)}
-                        className="text-forest font-medium hover:underline"
+                        disabled={downloadingId === d.id}
+                        onClick={() => handleDownload(d.id, d.name)}
+                        className="text-forest font-medium hover:underline disabled:opacity-50 cursor-pointer"
                       >
-                        Download PDF
+                        {downloadingId === d.id ? 'Downloading...' : 'Download'}
                       </button>
                     </td>
                   </tr>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
+import { api } from '@/lib/api';
 import { DOMESTIC_MILESTONES, SHIPMENT_MILESTONES } from '@/lib/constants';
 import { DEFAULT_CONTACT_INFO } from '@/lib/default-content';
 import {
@@ -98,8 +99,14 @@ export default function BuyerDashboardPage() {
   const supportEmail = contactInfo.supportEmail || contactInfo.email || 'support@nyulifoods.com';
   const supportPhone = contactInfo.phone || contactInfo.phoneWhatsApp || '';
 
-  const handleDownload = (docName: string) => {
-    showToast(`Preparing document: ${docName}`);
+  const handleDownload = async (docId: string, docName: string) => {
+    try {
+      await api.documents.download(docId, docName);
+      showToast(`Downloaded ${docName}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to download document.';
+      showToast(msg, 'error');
+    }
   };
 
   return (
@@ -558,11 +565,11 @@ export default function BuyerDashboardPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleDownload(d.name)}
+                          onClick={() => handleDownload(d.id, d.name)}
                           className="inline-flex items-center gap-1 text-[11.5px] font-medium text-forest border border-hairline hover:border-forest px-2.5 py-1 rounded shrink-0 transition-colors bg-white hover:bg-offwhite cursor-pointer"
                         >
                           <Download className="w-3 h-3" />
-                          <span>PDF</span>
+                          <span>Download</span>
                         </button>
                       </div>
                     ))

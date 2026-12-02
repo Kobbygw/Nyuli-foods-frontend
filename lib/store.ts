@@ -93,7 +93,7 @@ interface PlatformStore {
 
   // Documents Vault
   documents: ExportDocument[];
-  uploadDocument: (doc: Omit<ExportDocument, 'id' | 'date'>) => void;
+  uploadDocument: (doc: Omit<ExportDocument, 'id' | 'date'>) => Promise<ExportDocument>;
   removeDocument: (id: string) => void;
 
   // Notifications
@@ -587,22 +587,24 @@ export const usePlatformStore = create<PlatformStore>()(
 
       // Documents
       documents: [],
-      uploadDocument: (doc) => {
-        const tempId = 'doc-' + Date.now();
-        const todayStr = new Date().toISOString().split('T')[0];
-        const newDoc: ExportDocument = {
-          ...doc,
-          id: tempId,
-          date: todayStr,
-        };
+      uploadDocument: async (doc) => {
+        const created = await api.documents.create({
+          name: doc.name,
+          type: doc.type,
+          orderId: doc.orderId,
+          buyerId: doc.buyerId,
+          size: doc.size,
+          storagePath: doc.storagePath,
+        });
+
         set((state) => ({
-          documents: [newDoc, ...state.documents],
+          documents: [created, ...state.documents.filter((d) => d.id !== created.id)],
           notifications: [
             {
               id: 'n-' + Date.now(),
               role: 'buyer',
-              title: `${newDoc.type} Uploaded`,
-              desc: `${newDoc.name} is now available in your Document Vault.`,
+              title: `${created.type} Uploaded`,
+              desc: `${created.name} is now available in your Document Vault.`,
               time: 'Just now',
               read: false,
               route: `/portal/documents`,
@@ -611,31 +613,14 @@ export const usePlatformStore = create<PlatformStore>()(
           ],
           adminActivity: [
             {
-              text: `${newDoc.type} uploaded for Order ${newDoc.orderId}`,
+              text: `${created.type} uploaded for Order ${created.orderId}`,
               time: 'Just now',
             },
             ...state.adminActivity,
           ],
         }));
 
-        api.documents
-          .create({
-            name: doc.name,
-            type: doc.type,
-            orderId: doc.orderId,
-            buyerId: doc.buyerId,
-            size: doc.size,
-          })
-          .then((created) => {
-            if (created && created.id) {
-              set((state) => ({
-                documents: state.documents.map((d) => (d.id === tempId ? created : d)),
-              }));
-            }
-          })
-          .catch((err) => {
-            console.warn('Backend document upload fallback to local store:', err);
-          });
+        return created;
       },
       removeDocument: (id) => {
         set((state) => ({

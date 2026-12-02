@@ -250,6 +250,7 @@ export function toBackendBuyerProfile(data: Partial<Buyer>): Record<string, any>
 // ==============================================================================
 
 export function transformDocument(raw: any): ExportDocument {
+  const storagePath = raw.storagePath ?? raw.storage_path ?? '';
   return {
     id: raw.id || '',
     name: raw.name || '',
@@ -258,8 +259,10 @@ export function transformDocument(raw: any): ExportDocument {
     buyerId: raw.buyerId ?? raw.buyer_id ?? '',
     date: raw.date || '',
     size: raw.size || '0 KB',
-    issuer: raw.issuer || 'Ministry of Food & Agriculture (PPRSD)',
-    status: raw.status || 'Official & Sealed',
+    storagePath,
+    hasFile: Boolean(raw.hasFile ?? raw.has_file ?? storagePath),
+    issuer: raw.issuer || 'NYULI Foods Operations',
+    status: raw.status || 'Verified',
   };
 }
 
