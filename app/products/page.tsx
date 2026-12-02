@@ -5,19 +5,15 @@ import Link from 'next/link';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { PublicFooter } from '@/components/public/PublicFooter';
 import { usePlatformStore } from '@/lib/store';
-import { api } from '@/lib/api';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
-import { useToast } from '@/components/ui/Toast';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
+import { QuoteRequestForm } from '@/components/public/QuoteRequestForm';
 import { Product } from '@/types';
-import { ArrowRight, ShoppingCart, Check, Info, Shield, Filter, Eye, Search, X, Send, Loader2, Package } from 'lucide-react';
-import { INCOTERMS } from '@/lib/constants';
-import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
+import { ArrowRight, Filter, Search, X, Package } from 'lucide-react';
 
 export default function ProductsPublicPage() {
   const { products } = usePlatformStore();
-  const { showToast } = useToast();
 
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -27,22 +23,17 @@ export default function ProductsPublicPage() {
     const params = new URLSearchParams(window.location.search);
     const qParam = params.get('q');
     if (qParam) {
-      setSearchQuery(qParam);
+      Promise.resolve().then(() => setSearchQuery(qParam));
     }
   }, []);
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
 
-  // Quote Modal Form State
-  const [quoteName, setQuoteName] = useState('');
-  const [quoteEmail, setQuoteEmail] = useState('');
-  const [quoteCompany, setQuoteCompany] = useState('');
-  const [quoteQty, setQuoteQty] = useState('500');
-  const [quoteIncoterm, setQuoteIncoterm] = useState<string>(INCOTERMS[0]);
-  const [quoteNotes, setQuoteNotes] = useState('');
+  const publicProducts = useMemo(
+    () => products.filter((p) => p.publishedPublic),
+    [products]
+  );
 
-  const publicProducts = products.filter((p) => p.publishedPublic);
-  
   const categories = useMemo(() => {
     const set = new Set(publicProducts.map((p) => p.category));
     return ['All', ...Array.from(set)];
@@ -67,40 +58,6 @@ export default function ProductsPublicPage() {
     setSelectedProduct(productName);
   };
 
-  const [submittingQuote, setSubmittingQuote] = useState(false);
-
-  const handleSubmitQuote = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedProduct) return;
-    setSubmittingQuote(true);
-    try {
-      await api.inquiries.create({
-        name: quoteName.trim(),
-        email: quoteEmail.trim(),
-        company: quoteCompany.trim(),
-        country: 'Export Destination',
-        product: selectedProduct,
-        quantity: quoteQty.trim() || '500',
-        unit: 'Cartons (10kg)',
-        incoterm: quoteIncoterm,
-        message: quoteNotes.trim(),
-      });
-      showToast(
-        `Quotation request for ${quoteQty} Cartons of ${selectedProduct} submitted. Our trade desk will contact ${quoteEmail} within 24 hours.`
-      );
-      setSelectedProduct(null);
-      setQuoteName('');
-      setQuoteEmail('');
-      setQuoteCompany('');
-      setQuoteNotes('');
-    } catch (err: any) {
-      console.error('Quote submit error:', err);
-      showToast(err.message || 'Unable to submit quotation request.', 'error');
-    } finally {
-      setSubmittingQuote(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-white text-ink flex flex-col w-full max-w-full overflow-x-clip">
       <PublicHeader />
@@ -118,13 +75,13 @@ export default function ProductsPublicPage() {
           <div className="max-w-[1240px] mx-auto px-5 sm:px-8 lg:px-10 relative z-10 w-full">
             <div className="max-w-[720px]">
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-xs border border-white/20 rounded text-[12px] font-medium text-gold mb-4">
-                <span>Export Produce Specifications &bull; FOB &amp; CIF</span>
+                <span>Ghana Domestic Wholesale &amp; International Export</span>
               </div>
               <h1 className="font-heading font-semibold text-[34px] sm:text-[46px] leading-[1.14] mb-4">
-                Ghanaian Agricultural Produce Built for Global Food Service.
+                Ghanaian Agricultural Produce Built for Local &amp; Global Food Service.
               </h1>
               <p className="text-[16px] text-white/90 leading-relaxed">
-                Cleaned, calibrated, precision-cut, and blast-frozen at origin. Standardized carton packaging optimized for 40ft High Cube reefer sea freight.
+                Cleaned, calibrated, precision-cut, and cold-chained at origin in Ghana. Standardized carton packaging ready for domestic wholesale delivery and international export freight.
               </p>
             </div>
           </div>
@@ -188,8 +145,8 @@ export default function ProductsPublicPage() {
             {/* Produce Cards - Compact 3-Column Grid */}
             {filteredProducts.length === 0 ? (
               <div className="text-center py-16 bg-offwhite border border-hairline rounded p-8">
-                <p className="text-[15px] font-medium text-ink mb-2">No export produce matched your criteria.</p>
-                <p className="text-[13px] text-ink-muted mb-4">Try clearing your search query or selecting "All" categories.</p>
+                <p className="text-[15px] font-medium text-ink mb-2">No produce matched your criteria.</p>
+                <p className="text-[13px] text-ink-muted mb-4">Try clearing your search query or selecting &ldquo;All&rdquo; categories.</p>
                 <button
                   type="button"
                   onClick={() => {
@@ -309,24 +266,24 @@ export default function ProductsPublicPage() {
                 <tbody className="divide-y divide-hairline text-ink-muted">
                   <tr>
                     <td className="py-3.5 px-4 font-medium text-ink">IQF Frozen Yam Wedges</td>
-                    <td className="py-3.5 px-4">Atebubu / Brong-Ahafo</td>
+                    <td className="py-3.5 px-4">Ghana Growing Regions</td>
                     <td className="py-3.5 px-4">60-80mm length, skinless</td>
                     <td className="py-3.5 px-4">&lt; 1% surface blemish</td>
-                    <td className="py-3.5 px-4">2,200 ctns / 40ft Reefer</td>
+                    <td className="py-3.5 px-4">Standard 10kg / 20kg Cartons</td>
                   </tr>
                   <tr>
                     <td className="py-3.5 px-4 font-medium text-ink">IQF Frozen Yam Cubes</td>
-                    <td className="py-3.5 px-4">Afram Plains</td>
+                    <td className="py-3.5 px-4">Ghana Growing Regions</td>
                     <td className="py-3.5 px-4">20x20mm diced, blanched</td>
                     <td className="py-3.5 px-4">&lt; 0.5% broken pieces</td>
-                    <td className="py-3.5 px-4">2,400 ctns / 40ft Reefer</td>
+                    <td className="py-3.5 px-4">Standard 10kg / 20kg Cartons</td>
                   </tr>
                   <tr>
-                    <td className="py-3.5 px-4 font-medium text-ink">Fresh Export White Yams (Pona)</td>
-                    <td className="py-3.5 px-4">Techiman / Northern Belt</td>
+                    <td className="py-3.5 px-4 font-medium text-ink">Fresh White Yams (Pona)</td>
+                    <td className="py-3.5 px-4">Ghana Growing Regions</td>
                     <td className="py-3.5 px-4">2.0kg - 3.5kg per tuber</td>
                     <td className="py-3.5 px-4">Zero mechanical damage</td>
-                    <td className="py-3.5 px-4">1,800 ctns / 40ft Reefer</td>
+                    <td className="py-3.5 px-4">Ventilated Wholesale Cartons</td>
                   </tr>
                 </tbody>
               </table>
@@ -362,113 +319,14 @@ export default function ProductsPublicPage() {
         onClose={() => setSelectedProduct(null)}
         title={`Request Quotation: ${selectedProduct}`}
       >
-        <form onSubmit={handleSubmitQuote} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-medium text-ink mb-1">Your Name *</label>
-              <input
-                type="text"
-                required
-                value={quoteName}
-                onChange={(e) => setQuoteName(e.target.value)}
-                placeholder="Full name"
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-ink mb-1">Business Email *</label>
-              <input
-                type="email"
-                required
-                value={quoteEmail}
-                onChange={(e) => setQuoteEmail(e.target.value)}
-                placeholder="name@company.com"
-                className="input-field"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-medium text-ink mb-1">Company *</label>
-              <input
-                type="text"
-                required
-                value={quoteCompany}
-                onChange={(e) => setQuoteCompany(e.target.value)}
-                placeholder="e.g. Atlantic Food Imports"
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-ink mb-1">Incoterm Preference</label>
-              <select
-                value={quoteIncoterm}
-                onChange={(e) => setQuoteIncoterm(e.target.value)}
-                className="input-field"
-              >
-                {INCOTERMS.map((term) => (
-                  <option key={term} value={term}>
-                    {term}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[12px] font-medium text-ink mb-1">
-              Estimated Volume (Cartons)
-            </label>
-            <input
-              type="text"
-              value={quoteQty}
-              onChange={(e) => setQuoteQty(e.target.value)}
-              placeholder="e.g. 500"
-              className="input-field"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[12px] font-medium text-ink mb-1">
-              Discharge Port / Packaging Notes
-            </label>
-            <textarea
-              rows={2}
-              value={quoteNotes}
-              onChange={(e) => setQuoteNotes(e.target.value)}
-              placeholder="e.g. Discharge at Rotterdam, need 10kg master cartons with custom barcoding"
-              className="input-field"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-hairline mt-4">
-            <button
-              type="button"
-              onClick={() => setSelectedProduct(null)}
-              className="px-4 py-2.5 rounded border border-hairline text-ink hover:bg-offwhite text-[13px] font-medium transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submittingQuote}
-              className="bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-5 py-2.5 rounded transition-colors inline-flex items-center gap-2 shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-60"
-            >
-              {submittingQuote ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Submitting...</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  <span>Submit Quotation Request</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+        {selectedProduct && (
+          <QuoteRequestForm
+            fixedProductName={selectedProduct}
+            compact
+            onCancel={() => setSelectedProduct(null)}
+            onDone={() => setSelectedProduct(null)}
+          />
+        )}
       </Modal>
 
       {/* Full Size Produce Modal */}

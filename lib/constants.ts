@@ -54,8 +54,8 @@ export const GHANA_MAJOR_CITIES = [
 
 export const DOMESTIC_DELIVERY_METHODS = [
   'Cold-Chain Van Road Delivery to Door',
-  'Cold-Store Hub Depot Pickup (Accra / Tema)',
-  'Cold-Store Hub Depot Pickup (Techiman Plant)',
+  'Cold-Store Hub Depot Pickup (Kumasi Head Office)',
+  'Intercity Refrigerated Dispatch (Ghana)',
 ] as const;
 
 export const PAYMENT_METHODS_DOMESTIC = [
