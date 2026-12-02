@@ -43,17 +43,29 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
     }
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include', // Sends HTTP-only session cookies
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include', // Sends HTTP-only session cookies
+    });
+  } catch (networkErr: unknown) {
+    const rawMsg = networkErr instanceof Error ? networkErr.message : 'Network error';
+    throw new Error(
+      `Unable to reach API server (${rawMsg}). If the backend is waking up or deploying, please wait a few seconds and try again.`
+    );
+  }
 
   if (!response.ok) {
     let errorDetail = `API Error: ${response.status} ${response.statusText}`;
     try {
       const errorJson = await response.json();
-      if (errorJson.detail) {
+      if (Array.isArray(errorJson.detail)) {
+        errorDetail = errorJson.detail
+          .map((d: any) => d?.msg || JSON.stringify(d))
+          .join('; ');
+      } else if (typeof errorJson.detail === 'string' && errorJson.detail) {
         errorDetail = errorJson.detail;
       }
     } catch {
