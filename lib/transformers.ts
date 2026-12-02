@@ -11,6 +11,7 @@ import {
   DocumentType,
   MarketType,
   AccountType,
+  EligibleAccountTypes,
   CurrencyType,
   DeliveryMethod,
   User,
@@ -230,6 +231,11 @@ export function transformBuyer(raw: any): Buyer {
     status: raw.status || 'Pending Admin Approval',
     registeredDate: raw.registeredDate ?? raw.registered_date ?? '',
     internalNotes: raw.internalNotes ?? raw.internal_notes ?? '',
+    pendingUpgradeType: raw.pendingUpgradeType ?? raw.pending_upgrade_type ?? null,
+    pendingUpgradeCompany: raw.pendingUpgradeCompany ?? raw.pending_upgrade_company ?? null,
+    pendingUpgradeCountry: raw.pendingUpgradeCountry ?? raw.pending_upgrade_country ?? null,
+    pendingUpgradePort: raw.pendingUpgradePort ?? raw.pending_upgrade_port ?? null,
+    pendingUpgradeWebsite: raw.pendingUpgradeWebsite ?? raw.pending_upgrade_website ?? null,
   };
 }
 
@@ -295,6 +301,9 @@ export function transformDeliveryMethod(raw: any): DeliveryMethod {
   return {
     id: raw.id || '',
     marketType: (raw.marketType ?? raw.market_type ?? 'domestic') as MarketType,
+    eligibleAccountTypes: (raw.eligibleAccountTypes ??
+      raw.eligible_account_types ??
+      'all') as EligibleAccountTypes,
     name: raw.name || '',
     description: raw.description ?? '',
     estimatedWindow: raw.estimatedWindow ?? raw.estimated_window ?? '',
@@ -306,6 +315,9 @@ export function transformDeliveryMethod(raw: any): DeliveryMethod {
 export function toBackendDeliveryMethod(d: Partial<DeliveryMethod>): Record<string, any> {
   const result: Record<string, any> = {};
   if (d.marketType !== undefined) result.market_type = d.marketType;
+  if (d.eligibleAccountTypes !== undefined) {
+    result.eligible_account_types = d.eligibleAccountTypes;
+  }
   if (d.name !== undefined) result.name = d.name;
   if (d.description !== undefined) result.description = d.description;
   if (d.estimatedWindow !== undefined) result.estimated_window = d.estimatedWindow;

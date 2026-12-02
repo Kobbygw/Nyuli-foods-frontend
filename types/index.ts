@@ -17,6 +17,7 @@ export type MilestoneIndex = 0 | 1 | 2 | 3 | 4 | 5;
 
 export type MarketType = 'domestic' | 'international';
 export type AccountType = 'individual' | 'company';
+export type EligibleAccountTypes = 'all' | 'individual' | 'company';
 export type CurrencyType = 'GHS' | 'USD';
 
 export interface TimelineEvent {
@@ -121,6 +122,11 @@ export interface Buyer {
   status: BuyerStatus;
   registeredDate: string;
   internalNotes: string;
+  pendingUpgradeType?: string | null;
+  pendingUpgradeCompany?: string | null;
+  pendingUpgradeCountry?: string | null;
+  pendingUpgradePort?: string | null;
+  pendingUpgradeWebsite?: string | null;
 }
 
 export type DocumentType =
@@ -235,6 +241,7 @@ export const defaultCMSState: CMSState = {
 export interface DeliveryMethod {
   id: string;
   marketType: MarketType;
+  eligibleAccountTypes?: EligibleAccountTypes;
   name: string;
   description: string;
   estimatedWindow?: string;

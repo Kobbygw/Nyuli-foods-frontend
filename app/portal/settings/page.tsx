@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
+import { Modal } from '@/components/ui/Modal';
+import { api } from '@/lib/api';
+import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { PORTS_OF_DESTINATION, GHANA_REGIONS, GHANA_MAJOR_CITIES } from '@/lib/constants';
 import { performLogout } from '@/lib/auth';
 import {
@@ -18,13 +20,12 @@ import {
   AlertTriangle,
   MapPin,
   Truck,
-  Globe,
   Save,
+  ArrowUpRight,
 } from 'lucide-react';
 
 export default function BuyerSettingsPage() {
-  const router = useRouter();
-  const { user, buyers, updateBuyerProfile } = usePlatformStore();
+  const { user, buyers, updateBuyerProfile, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   const [loggingOut, setLoggingOut] = useState(false);
@@ -33,10 +34,63 @@ export default function BuyerSettingsPage() {
 
   // Active buyer profile resolved from authenticated session or store
   const buyer = buyers.find((b) => b.id === user.buyerId) || buyers[0];
-  const isDomestic =
-    buyer?.buyerType === 'domestic' ||
-    buyer?.country?.trim().toLowerCase() === 'ghana';
-  const isIndividual = buyer?.accountType === 'individual';
+  const caps = getBuyerCapabilities(buyer);
+  const isDomestic = caps.isDomestic;
+  const isIndividual = caps.isIndividual;
+
+  // Account Upgrade Modal State
+  const [upgradeTarget, setUpgradeTarget] = useState<
+    'ghana_company' | 'international_company' | null
+  >(null);
+  const [upgradeCompany, setUpgradeCompany] = useState('');
+  const [upgradeCountry, setUpgradeCountry] = useState('');
+  const [upgradePort, setUpgradePort] = useState<string>(PORTS_OF_DESTINATION[0]);
+  const [upgradeWebsite, setUpgradeWebsite] = useState('');
+  const [submittingUpgrade, setSubmittingUpgrade] = useState(false);
+
+  const openUpgradeModal = (target: 'ghana_company' | 'international_company') => {
+    setUpgradeTarget(target);
+    setUpgradeCompany(
+      buyer && !isIndividual ? buyer.company || '' : ''
+    );
+    setUpgradeCountry(
+      buyer?.country && buyer.country.toLowerCase() !== 'ghana' ? buyer.country : ''
+    );
+    setUpgradePort(
+      buyer?.port && !isDomestic ? buyer.port : PORTS_OF_DESTINATION[0]
+    );
+    setUpgradeWebsite(buyer?.website || '');
+  };
+
+  const handleSubmitUpgrade = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!buyer || !upgradeTarget) return;
+    setSubmittingUpgrade(true);
+    try {
+      await api.buyers.requestUpgrade(buyer.id, {
+        target_tier: upgradeTarget,
+        company: upgradeCompany.trim(),
+        country: upgradeTarget === 'international_company' ? upgradeCountry.trim() : 'Ghana',
+        port: upgradeTarget === 'international_company' ? upgradePort.trim() : undefined,
+        website: upgradeWebsite.trim(),
+      });
+      await syncFromBackend();
+      showToast(
+        upgradeTarget === 'ghana_company'
+          ? 'Your account has been upgraded to a Ghana Wholesale Company Account!'
+          : 'Your International Company upgrade request has been submitted for KYC review. Your current access remains active while we review.'
+      );
+      setUpgradeTarget(null);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to process account upgrade request.';
+      showToast(msg, 'error');
+    } finally {
+      setSubmittingUpgrade(false);
+    }
+  };
 
   // Profile Form State
   const [company, setCompany] = useState(buyer?.company || '');
@@ -387,6 +441,19 @@ export default function BuyerSettingsPage() {
                 />
               </div>
             </div>
+          ) : isIndividual ? (
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Saved International Delivery City &amp; Address
+              </label>
+              <input
+                type="text"
+                value={port}
+                onChange={(e) => setPort(e.target.value)}
+                placeholder="e.g. London SW1A 1AA, United Kingdom"
+                className="input-field sm:w-[420px]"
+              />
+            </div>
           ) : (
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
@@ -397,6 +464,10 @@ export default function BuyerSettingsPage() {
                 onChange={(e) => setPort(e.target.value)}
                 className="input-field sm:w-[360px]"
               >
+                {!PORTS_OF_DESTINATION.includes(
+                  port as (typeof PORTS_OF_DESTINATION)[number]
+                ) &&
+                  port && <option value={port}>{port}</option>}
                 {PORTS_OF_DESTINATION.map((p) => (
                   <option key={p} value={p}>
                     {p}
@@ -427,6 +498,61 @@ export default function BuyerSettingsPage() {
           </div>
         </form>
       </div>
+
+      {/* 3b. Account Tier & Self-Service Upgrade */}
+      {(caps.canUpgradeToGhanaCompany ||
+        caps.canUpgradeToInternationalCompany ||
+        Boolean(buyer?.pendingUpgradeType)) && (
+        <div
+          id="upgrade"
+          className="bg-white border border-forest/25 rounded p-6 shadow-xs space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div>
+              <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-forest bg-sage px-2 py-0.5 rounded">
+                Account Capabilities &amp; Upgrades
+              </span>
+              <h3 className="font-heading font-semibold text-[16.5px] text-ink mt-2">
+                {buyer?.pendingUpgradeType
+                  ? 'International Company Upgrade Under Review'
+                  : 'Need Wholesale PO Terms or Commercial Export Freight?'}
+              </h3>
+              <p className="text-[13px] text-ink-secondary mt-1 leading-relaxed">
+                {buyer?.pendingUpgradeType
+                  ? `Your request to upgrade to a Verified International Company (${buyer.pendingUpgradeCompany || ''}) is being reviewed by our Export Operations Desk. Your current ${caps.tierLabel} access remains active in the meantime.`
+                  : caps.canUpgradeToGhanaCompany
+                  ? 'Upgrade to a Ghana Wholesale Company account instantly to unlock Commercial Proforma Invoices, Company Purchase Order (PO) uploads, and bulk carton ordering.'
+                  : 'Apply to upgrade to a Verified International Company Account to unlock 20ft/40ft Reefer Sea Containers, Incoterms 2020 (FOB/CIF/CFR), Purchase Order & 50% Deposit terms, and full Phytosanitary + Bill of Lading documentation.'}
+              </p>
+            </div>
+          </div>
+
+          {!buyer?.pendingUpgradeType && (
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              {caps.canUpgradeToGhanaCompany && (
+                <button
+                  type="button"
+                  onClick={() => openUpgradeModal('ghana_company')}
+                  className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors cursor-pointer"
+                >
+                  <span>Upgrade to Ghana Wholesale Company</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </button>
+              )}
+              {caps.canUpgradeToInternationalCompany && (
+                <button
+                  type="button"
+                  onClick={() => openUpgradeModal('international_company')}
+                  className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors cursor-pointer"
+                >
+                  <span>Apply for Verified International Company</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 4. Trade Alert & Notification Preferences */}
       <div className="bg-white border border-hairline rounded p-6 shadow-xs">
@@ -488,6 +614,109 @@ export default function BuyerSettingsPage() {
           )}
         </button>
       </div>
+
+      {/* Account Upgrade Modal */}
+      <Modal
+        isOpen={upgradeTarget !== null}
+        onClose={() => !submittingUpgrade && setUpgradeTarget(null)}
+        title={
+          upgradeTarget === 'ghana_company'
+            ? 'Upgrade to Ghana Wholesale Company'
+            : 'Apply for Verified International Company'
+        }
+      >
+        <form onSubmit={handleSubmitUpgrade} className="space-y-4">
+          <p className="text-[13px] text-ink-secondary leading-relaxed">
+            {upgradeTarget === 'ghana_company'
+              ? 'Enter your registered business name to instantly unlock wholesale PO uploads and Proforma invoicing in GHS.'
+              : 'Provide your company and port details for KYC review. You will keep full access to your current account while our export team reviews your application.'}
+          </p>
+
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Registered Company / Business Name *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={upgradeCompany}
+              onChange={(e) => setUpgradeCompany(e.target.value)}
+              placeholder="e.g. Atlantic Food Imports Ltd"
+              className="input-field"
+            />
+          </div>
+
+          {upgradeTarget === 'international_company' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Destination Country *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={upgradeCountry}
+                  onChange={(e) => setUpgradeCountry(e.target.value)}
+                  placeholder="e.g. United Kingdom, Netherlands"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Destination Sea / Air Port *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={upgradePort}
+                  onChange={(e) => setUpgradePort(e.target.value)}
+                  placeholder="e.g. London Gateway, Rotterdam"
+                  className="input-field"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Business Website (Optional)
+            </label>
+            <input
+              type="url"
+              value={upgradeWebsite}
+              onChange={(e) => setUpgradeWebsite(e.target.value)}
+              placeholder="https://company.com"
+              className="input-field"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-hairline">
+            <button
+              type="button"
+              disabled={submittingUpgrade}
+              onClick={() => setUpgradeTarget(null)}
+              className="px-4 py-2 border border-hairline rounded text-[13px] hover:bg-offwhite cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submittingUpgrade}
+              className="px-5 py-2 bg-forest hover:bg-forest-dark text-white rounded text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+            >
+              {submittingUpgrade && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {submittingUpgrade
+                  ? 'Submitting...'
+                  : upgradeTarget === 'ghana_company'
+                  ? 'Activate Company Account'
+                  : 'Submit Upgrade for KYC Review'}
+              </span>
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

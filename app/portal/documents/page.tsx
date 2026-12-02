@@ -1,9 +1,10 @@
 'use client';
 
-import React, { Suspense, useState, useMemo, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
+import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 
@@ -19,27 +20,27 @@ function BuyerDocumentsContent({ initialQuery }: { initialQuery: string }) {
   const [search, setSearch] = useState(initialQuery);
   const [docType, setDocType] = useState('ALL');
 
-  const activeBuyerId = user.buyerId || buyers.find((b) => b.email === user.email)?.id;
+  const currentBuyer = buyers.find(
+    (b) => (user.buyerId && b.id === user.buyerId) || (user.email && b.email === user.email)
+  );
+  const caps = getBuyerCapabilities(currentBuyer);
+  const activeBuyerId = currentBuyer?.id || user.buyerId;
 
-  const myDocs = useMemo(() => {
-    return documents.filter((d) => !activeBuyerId || d.buyerId === activeBuyerId);
-  }, [documents, activeBuyerId]);
+  const myDocs = documents.filter((d) => !activeBuyerId || d.buyerId === activeBuyerId);
 
-  const filteredDocs = useMemo(() => {
-    return myDocs.filter((d) => {
-      const q = search.trim().toLowerCase();
-      const matchSearch =
-        !q ||
-        [d.orderId, d.name, d.type, d.certificateNo, d.issuer]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .includes(q);
-      const matchType = docType === 'ALL' || d.type === docType;
+  const q = search.trim().toLowerCase();
+  const filteredDocs = myDocs.filter((d) => {
+    const matchSearch =
+      !q ||
+      [d.orderId, d.name, d.type, d.certificateNo, d.issuer]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    const matchType = docType === 'ALL' || d.type === docType;
 
-      return matchSearch && matchType;
-    });
-  }, [myDocs, search, docType]);
+    return matchSearch && matchType;
+  });
 
   const handleDownload = async (id: string, name: string) => {
     setDownloadingId(id);
@@ -57,13 +58,13 @@ function BuyerDocumentsContent({ initialQuery }: { initialQuery: string }) {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="font-heading font-semibold text-[22px] text-ink">My Documents</h2>
+        <h2 className="font-heading font-semibold text-[22px] text-ink">{caps.documentsTitle}</h2>
         <p className="text-[14px] text-ink-secondary mt-0.5">
-          Access invoices, shipment documents and certificates associated with your orders.
+          {caps.documentsSubtitle}
         </p>
       </div>
 
-      {/* Search & Filters (Exact match from home.html) */}
+      {/* Search & Filters */}
       <div className="bg-white border border-hairline rounded p-4 flex flex-wrap gap-3">
         <input
           type="text"
@@ -76,17 +77,14 @@ function BuyerDocumentsContent({ initialQuery }: { initialQuery: string }) {
         <select
           value={docType}
           onChange={(e) => setDocType(e.target.value)}
-          className="input-field sm:w-[200px]"
+          className="input-field sm:w-[220px]"
         >
           <option value="ALL">All Document Types</option>
-          <option value="Purchase Order">Purchase Order</option>
-          <option value="Proforma Invoice">Proforma Invoice</option>
-          <option value="Commercial Invoice">Commercial Invoice</option>
-          <option value="Packing List">Packing List</option>
-          <option value="Phytosanitary Certificate">Phytosanitary Certificate</option>
-          <option value="Bill of Lading">Bill of Lading</option>
-          <option value="Air Waybill">Air Waybill</option>
-          <option value="Other Documents">Other Documents</option>
+          {caps.allowedDocTypes.map((typeOption) => (
+            <option key={typeOption} value={typeOption}>
+              {typeOption}
+            </option>
+          ))}
         </select>
       </div>
 

@@ -96,7 +96,9 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
 
   const total = buyers.length;
   const active = buyers.filter((b) => b.status === 'Active').length;
-  const pending = buyers.filter((b) => b.status === 'Pending Admin Approval').length;
+  const pending = buyers.filter(
+    (b) => b.status === 'Pending Admin Approval' || Boolean(b.pendingUpgradeType)
+  ).length;
   const suspended = buyers.filter((b) => b.status === 'Suspended').length;
 
   return (
@@ -270,6 +272,11 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                         {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
                             Ghana
+                          </span>
+                        )}
+                        {b.pendingUpgradeType && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7A5908] bg-gold-soft border border-gold/40 px-1.5 py-0.5 rounded">
+                            Upgrade Pending
                           </span>
                         )}
                       </div>

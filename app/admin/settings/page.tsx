@@ -50,8 +50,8 @@ export default function AdminSettingsPage() {
   // Corporate Profile State
   const [company, setCompany] = useState('NYULI Foods');
   const [email, setEmail] = useState('sales@nyulifoods.com');
-  const [phone, setPhone] = useState('+233 30 200 0000');
-  const [location, setLocation] = useState('Accra & Port of Tema, Ghana');
+  const [phone, setPhone] = useState('+233 24 450 2917');
+  const [location, setLocation] = useState('Plot 54, Aburaso — Gyabeng Street, Kumasi, Ghana');
 
   // Delivery Methods Tab & Modal State
   const [activeMarketTab, setActiveMarketTab] = useState<MarketType>('domestic');
@@ -61,6 +61,7 @@ export default function AdminSettingsPage() {
   const [newMethod, setNewMethod] = useState({
     name: '',
     marketType: 'domestic' as MarketType,
+    eligibleAccountTypes: 'all' as 'all' | 'individual' | 'company',
     description: '',
     estimatedWindow: '',
     feeStructure: '',
@@ -267,6 +268,7 @@ export default function AdminSettingsPage() {
     setNewMethod({
       name: '',
       marketType: market,
+      eligibleAccountTypes: market === 'domestic' ? 'all' : 'company',
       description: '',
       estimatedWindow: market === 'domestic' ? '24–48 Hours' : '18–24 Days Sea Transit',
       feeStructure: market === 'domestic' ? 'GH₵ 150 Base Rate' : 'Quote on Proforma (USD)',
@@ -287,6 +289,7 @@ export default function AdminSettingsPage() {
       await saveDeliveryMethod({
         name: newMethod.name.trim(),
         marketType: newMethod.marketType,
+        eligibleAccountTypes: newMethod.eligibleAccountTypes,
         description: newMethod.description.trim(),
         estimatedWindow: newMethod.estimatedWindow.trim(),
         feeStructure: newMethod.feeStructure.trim(),
@@ -297,10 +300,23 @@ export default function AdminSettingsPage() {
         `Added new ${newMethod.marketType === 'domestic' ? 'Domestic' : 'International'} delivery method.`
       );
       setIsModalOpen(false);
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to create delivery method.', 'error');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to create delivery method.';
+      showToast(msg, 'error');
     } finally {
       setSavingMethod(false);
+    }
+  };
+
+  const handleAudienceChange = async (
+    method: DeliveryMethod,
+    eligibleAccountTypes: 'all' | 'individual' | 'company'
+  ) => {
+    try {
+      await saveDeliveryMethod({ id: method.id, eligibleAccountTypes });
+      showToast(`Updated audience for "${method.name}".`);
+    } catch {
+      showToast('Failed to update delivery method audience.', 'error');
     }
   };
 
@@ -435,7 +451,14 @@ export default function AdminSettingsPage() {
                         {method.name}
                       </h4>
                       <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-2 py-0.5 rounded">
-                        {method.marketType === 'domestic' ? 'Ghana Domestic' : 'Ocean Export'}
+                        {method.marketType === 'domestic' ? 'Ghana Domestic' : 'International'}
+                      </span>
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                        {method.eligibleAccountTypes === 'company'
+                          ? 'Companies Only'
+                          : method.eligibleAccountTypes === 'individual'
+                          ? 'Individuals Only'
+                          : 'All Accounts'}
                       </span>
                       {method.isActive ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
@@ -470,8 +493,23 @@ export default function AdminSettingsPage() {
                     </div>
                   </div>
 
-                  {/* Actions: Toggle Active + Delete */}
-                  <div className="flex items-center gap-2 shrink-0 pt-1 sm:pt-0">
+                  {/* Actions: Audience Selector + Toggle Active + Delete */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 pt-1 sm:pt-0">
+                    <select
+                      aria-label={`Eligible account types for ${method.name}`}
+                      value={method.eligibleAccountTypes || 'all'}
+                      onChange={(e) =>
+                        handleAudienceChange(
+                          method,
+                          e.target.value as 'all' | 'individual' | 'company'
+                        )
+                      }
+                      className="text-[12px] border border-hairline rounded px-2 py-1.5 bg-white text-ink cursor-pointer"
+                    >
+                      <option value="all">All Accounts</option>
+                      <option value="company">Companies Only</option>
+                      <option value="individual">Individuals Only</option>
+                    </select>
                     <button
                       type="button"
                       onClick={() => handleToggle(method)}
@@ -850,6 +888,26 @@ export default function AdminSettingsPage() {
               >
                 <option value="domestic">Ghana Domestic Road</option>
                 <option value="international">International Ocean / Air Export</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Eligible Buyer Account Types *
+              </label>
+              <select
+                value={newMethod.eligibleAccountTypes}
+                onChange={(e) =>
+                  setNewMethod({
+                    ...newMethod,
+                    eligibleAccountTypes: e.target.value as 'all' | 'individual' | 'company',
+                  })
+                }
+                className="input-field w-full text-[13px] cursor-pointer"
+              >
+                <option value="all">All Accounts (Individuals &amp; Companies)</option>
+                <option value="company">Companies Only (e.g., Sea Containers / FOB / CIF)</option>
+                <option value="individual">Individuals Only (e.g., Small Air Parcel)</option>
               </select>
             </div>
 

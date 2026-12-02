@@ -30,6 +30,7 @@ export default function AdminBuyerDetailPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletingBuyer, setDeletingBuyer] = useState(false);
+  const [decidingUpgrade, setDecidingUpgrade] = useState<'approve' | 'decline' | null>(null);
 
   useEffect(() => {
     if (storeBuyer) {
@@ -109,6 +110,26 @@ export default function AdminBuyerDetailPage() {
       showToast(msg, 'error');
     } finally {
       setSavingNote(false);
+    }
+  };
+
+  const handleUpgradeDecision = async (action: 'approve' | 'decline') => {
+    if (!buyer) return;
+    setDecidingUpgrade(action);
+    try {
+      const updated = await api.buyers.decideUpgrade(buyer.id, action, internalNote);
+      setLiveBuyer(updated);
+      await syncFromBackend();
+      showToast(
+        action === 'approve'
+          ? `Promoted ${updated.company} to Verified International Company!`
+          : 'Upgrade request declined. Buyer remains active on their existing tier.'
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to process upgrade decision.';
+      showToast(msg, 'error');
+    } finally {
+      setDecidingUpgrade(null);
     }
   };
 
@@ -266,6 +287,69 @@ export default function AdminBuyerDetailPage() {
 
         {/* Right Column: Account Status Actions & Internal Notes */}
         <div className="lg:col-span-5 space-y-6">
+          {/* Pending Tier Upgrade Request Review Card */}
+          {buyer.pendingUpgradeType && (
+            <div className="bg-gold-soft/60 border border-gold/50 rounded p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#7A5908]" />
+                <h3 className="font-heading font-semibold text-[15px] text-ink">
+                  Pending Export Company Upgrade
+                </h3>
+              </div>
+              <p className="text-[12.5px] text-ink-secondary leading-relaxed">
+                This buyer requested an upgrade to a <strong className="text-ink">Verified International Company</strong> account:
+              </p>
+              <div className="bg-white/90 border border-gold/30 rounded p-3 text-[12.5px] space-y-1">
+                <p>
+                  <span className="text-ink-secondary">Company:</span>{' '}
+                  <strong className="text-ink">{buyer.pendingUpgradeCompany || '—'}</strong>
+                </p>
+                <p>
+                  <span className="text-ink-secondary">Destination Country:</span>{' '}
+                  <span className="text-ink font-medium">{buyer.pendingUpgradeCountry || '—'}</span>
+                </p>
+                <p>
+                  <span className="text-ink-secondary">Destination Port:</span>{' '}
+                  <span className="text-ink font-medium">{buyer.pendingUpgradePort || '—'}</span>
+                </p>
+                {buyer.pendingUpgradeWebsite && (
+                  <p>
+                    <span className="text-ink-secondary">Website:</span>{' '}
+                    <span className="text-forest">{buyer.pendingUpgradeWebsite}</span>
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={decidingUpgrade !== null}
+                  onClick={() => handleUpgradeDecision('approve')}
+                  className="bg-forest hover:bg-forest-dark text-white text-[12.5px] font-medium px-3.5 py-2 rounded inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  {decidingUpgrade === 'approve' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>Approve Export Company</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={decidingUpgrade !== null}
+                  onClick={() => handleUpgradeDecision('decline')}
+                  className="border border-red-200 bg-white text-red-700 hover:bg-red-50 text-[12.5px] font-medium px-3.5 py-2 rounded inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  {decidingUpgrade === 'decline' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <X className="w-3.5 h-3.5" />
+                  )}
+                  <span>Decline</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Account Status Control */}
           <div className="bg-white border border-hairline rounded p-6 space-y-3">
             <div className="flex items-center gap-2">

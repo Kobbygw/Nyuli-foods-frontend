@@ -15,6 +15,14 @@ export const DOMESTIC_MILESTONES = [
   'Delivered to Premises',
 ] as const;
 
+export const AIR_PARCEL_MILESTONES = [
+  'Order Confirmed',
+  'Packhouse Prep & Cold Packing',
+  'Export Air Clearance',
+  'Dispatched via Air Express',
+  'Delivered to Address',
+] as const;
+
 export const GHANA_REGIONS = [
   'Greater Accra',
   'Ashanti',

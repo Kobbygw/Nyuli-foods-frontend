@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
+import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { performLogout } from '@/lib/auth';
 import { X, ShieldCheck, LogOut, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -59,24 +60,33 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     };
   }, [isOpen]);
 
-  const pendingBuyersCount = buyers.filter((b) => b.status === 'Pending Admin Approval').length;
+  const pendingBuyersCount = buyers.filter(
+    (b) => b.status === 'Pending Admin Approval' || Boolean(b.pendingUpgradeType)
+  ).length;
   const pendingOrdersCount = orders.filter((o) => o.statusLabel === 'Pending Confirmation').length;
+
+  const currentBuyer = !isAdmin
+    ? buyers.find(
+        (b) => (user.buyerId && b.id === user.buyerId) || (user.email && b.email === user.email)
+      )
+    : undefined;
+  const caps = getBuyerCapabilities(currentBuyer);
 
   const buyerNavSections: NavSection[] = [
     {
-      section: 'Procurement',
+      section: caps.navSectionLabel,
       items: [
-        { label: 'Dashboard', href: '/portal/dashboard', icon: LayoutDashboard },
-        { label: 'Product Catalog', href: '/portal/catalog', icon: Package },
-        { label: 'Orders', href: '/portal/orders', icon: ShoppingCart },
-        { label: 'Shipments', href: '/portal/shipments', icon: Truck },
-        { label: 'Documents', href: '/portal/documents', icon: FileText },
+        { label: caps.navLabels.dashboard, href: '/portal/dashboard', icon: LayoutDashboard },
+        { label: caps.navLabels.catalog, href: '/portal/catalog', icon: Package },
+        { label: caps.navLabels.orders, href: '/portal/orders', icon: ShoppingCart },
+        { label: caps.navLabels.shipments, href: '/portal/shipments', icon: Truck },
+        { label: caps.navLabels.documents, href: '/portal/documents', icon: FileText },
       ],
     },
     {
       section: 'Account',
       items: [
-        { label: 'Settings', href: '/portal/settings', icon: Settings },
+        { label: caps.navLabels.settings, href: '/portal/settings', icon: Settings },
       ],
     },
   ];

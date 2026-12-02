@@ -1,11 +1,15 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
+import {
+  filterDeliveryMethodsForBuyer,
+  getBuyerCapabilities,
+} from '@/lib/buyer-capabilities';
 import {
   Trash2,
   Upload,
@@ -15,11 +19,13 @@ import {
   MapPin,
   Globe,
   Truck,
-  Building2,
   Smartphone,
   CreditCard,
   FileText,
   Clock,
+  ShieldCheck,
+  AlertCircle,
+  Plane,
 } from 'lucide-react';
 import {
   PORTS_OF_DESTINATION,
@@ -29,7 +35,6 @@ import {
   DOMESTIC_DELIVERY_METHODS,
   PAYMENT_METHODS_DOMESTIC,
 } from '@/lib/constants';
-import { MarketType } from '@/types';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -45,85 +50,141 @@ export default function CheckoutPage() {
   } = usePlatformStore();
   const { showToast } = useToast();
 
-  const currentBuyer = buyers.find((b) => b.id === user.buyerId || b.email === user.email);
-  const isIndividual = currentBuyer?.accountType === 'individual';
+  useEffect(() => {
+    syncFromBackend();
+  }, [syncFromBackend]);
 
-  const activeDomesticMethods = deliveryMethods.filter(
-    (m) => m.marketType === 'domestic' && m.isActive
+  const currentBuyer = buyers.find(
+    (b) => (user.buyerId && b.id === user.buyerId) || (user.email && b.email === user.email)
   );
-  const activeExportMethods = deliveryMethods.filter(
-    (m) => m.marketType === 'international' && m.isActive
-  );
+  const caps = useMemo(() => getBuyerCapabilities(currentBuyer), [currentBuyer]);
 
-  // Market mode: initialize from buyer profile (domestic for Ghana, international otherwise)
-  const [marketType, setMarketType] = useState<MarketType>(
-    !currentBuyer || currentBuyer.buyerType === 'domestic' || currentBuyer.country === 'Ghana'
-      ? 'domestic'
-      : 'international'
+  // Delivery methods strictly filtered to this buyer's market AND account type
+  const eligibleMethods = useMemo(
+    () => filterDeliveryMethodsForBuyer(deliveryMethods, caps),
+    [deliveryMethods, caps]
   );
 
-  const [company, setCompany] = useState(user.company || currentBuyer?.company || '');
-  const [contactName, setContactName] = useState(user.name || currentBuyer?.contact || '');
+  const deliveryOptions = useMemo(() => {
+    if (eligibleMethods.length > 0) {
+      return eligibleMethods;
+    }
+    if (caps.isDomestic) {
+      return DOMESTIC_DELIVERY_METHODS.map((name, i) => ({
+        id: `fallback-dom-${i}`,
+        marketType: 'domestic' as const,
+        eligibleAccountTypes: 'all' as const,
+        name,
+        description: '',
+        estimatedWindow: '24–48 Hours',
+        feeStructure: '',
+        isActive: true,
+      }));
+    }
+    if (caps.isIndividual) {
+      return [
+        {
+          id: 'fallback-air-1',
+          marketType: 'international' as const,
+          eligibleAccountTypes: 'all' as const,
+          name: 'Air Freight Cold-Chain Express',
+          description: 'Temperature-controlled air parcel delivery for personal international orders.',
+          estimatedWindow: '3–6 Days Air Transit',
+          feeStructure: 'Air Freight Quote Prior to Dispatch',
+          isActive: true,
+        },
+      ];
+    }
+    return INCOTERMS.map((name, i) => ({
+      id: `fallback-exp-${i}`,
+      marketType: 'international' as const,
+      eligibleAccountTypes: 'company' as const,
+      name,
+      description: '',
+      estimatedWindow: '18–24 Days Sea Transit',
+      feeStructure: 'Quote on Proforma',
+      isActive: true,
+    }));
+  }, [eligibleMethods, caps]);
+
+  const domesticPaymentOptions = useMemo(() => {
+    if (caps.canUseCommercialTerms) {
+      return PAYMENT_METHODS_DOMESTIC;
+    }
+    // Ghana Individuals: upfront retail methods only (no Commercial Proforma / PO terms)
+    return PAYMENT_METHODS_DOMESTIC.filter((m) => !m.includes('Proforma'));
+  }, [caps.canUseCommercialTerms]);
+
+  const [company, setCompany] = useState(
+    caps.isIndividual
+      ? currentBuyer?.contact || user.name || ''
+      : currentBuyer?.company || user.company || ''
+  );
+  const [contactName, setContactName] = useState(
+    currentBuyer?.contact || user.name || ''
+  );
   const [phone, setPhone] = useState(currentBuyer?.phone || '');
 
   // Domestic delivery state
-  const [region, setRegion] = useState<string>(currentBuyer?.region || 'Greater Accra');
-  const [city, setCity] = useState<string>(currentBuyer?.city || 'Accra');
+  const [region, setRegion] = useState<string>(currentBuyer?.region || 'Ashanti');
+  const [city, setCity] = useState<string>(currentBuyer?.city || 'Kumasi');
   const [digitalAddress, setDigitalAddress] = useState<string>(
     currentBuyer?.digitalAddress || ''
   );
-  const [deliveryMethod, setDeliveryMethod] = useState<string>(
-    activeDomesticMethods[0]?.name || DOMESTIC_DELIVERY_METHODS[0]
-  );
-  const [domesticPayMethod, setDomesticPayMethod] = useState<string>(
-    PAYMENT_METHODS_DOMESTIC[0]
-  );
 
-  // International export state
+  // International state
   const [country, setCountry] = useState(
-    currentBuyer?.country && currentBuyer.country !== 'Ghana'
+    currentBuyer?.country && currentBuyer.country.toLowerCase() !== 'ghana'
       ? currentBuyer.country
-      : 'Netherlands'
+      : ''
   );
   const [port, setPort] = useState<string>(
-    currentBuyer?.port && currentBuyer.port !== 'Accra Cold Depot Hub'
+    currentBuyer?.port && !caps.isDomestic
       ? currentBuyer.port
       : PORTS_OF_DESTINATION[0]
   );
-  const [incoterm, setIncoterm] = useState<string>(INCOTERMS[0] || 'CIF Port of Rotterdam');
+  const [intlCity, setIntlCity] = useState<string>(
+    currentBuyer?.city || (!caps.isDomestic ? currentBuyer?.port || '' : '')
+  );
   const [address, setAddress] = useState('');
-  const [payMethod, setPayMethod] = useState<'PO' | 'Online'>('PO');
+
+  const [selectedDelivery, setSelectedDelivery] = useState<string>('');
+  const [domesticPayMethod, setDomesticPayMethod] = useState<string>(
+    PAYMENT_METHODS_DOMESTIC[0]
+  );
+  const [intlPayMethod, setIntlPayMethod] = useState<'PO' | 'Wire' | 'Prepay'>('PO');
 
   const [notes, setNotes] = useState('');
   const [poFile, setPoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    syncFromBackend();
-  }, [syncFromBackend]);
+  // Derived safe selections matching the buyer's current tier
+  const effectiveDelivery =
+    deliveryOptions.find((m) => m.name === selectedDelivery)?.name ||
+    deliveryOptions[0]?.name ||
+    '';
+  const activeDeliveryObj = deliveryOptions.find((m) => m.name === effectiveDelivery);
 
-  // Synchronize buyer profile defaults when loaded
-  useEffect(() => {
-    if (currentBuyer) {
-      if (currentBuyer.company && !company) setCompany(currentBuyer.company);
-      if (currentBuyer.contact && !contactName) setContactName(currentBuyer.contact);
-      if (currentBuyer.phone && !phone) setPhone(currentBuyer.phone);
-      if (currentBuyer.buyerType) setMarketType(currentBuyer.buyerType);
-      if (currentBuyer.region) setRegion(currentBuyer.region);
-      if (currentBuyer.city) setCity(currentBuyer.city);
-      if (currentBuyer.digitalAddress) setDigitalAddress(currentBuyer.digitalAddress);
-      if (currentBuyer.country && currentBuyer.country !== 'Ghana') {
-        setCountry(currentBuyer.country);
-      }
-      if (currentBuyer.port && currentBuyer.port !== 'Accra Cold Depot Hub') {
-        setPort(currentBuyer.port);
-      }
-    } else if (user?.company && !company) {
-      setCompany(user.company);
-    }
-  }, [currentBuyer, user]);
+  const effectiveDomesticPay = (domesticPaymentOptions as readonly string[]).includes(
+    domesticPayMethod
+  )
+    ? domesticPayMethod
+    : domesticPaymentOptions[0];
+
+  const effectiveIntlPay = caps.canUseCommercialTerms
+    ? intlPayMethod === 'Prepay'
+      ? 'PO'
+      : intlPayMethod
+    : 'Prepay';
+
+  const showPoUpload =
+    caps.canUploadPO &&
+    ((caps.isDomestic && effectiveDomesticPay.includes('Proforma')) ||
+      (!caps.isDomestic && effectiveIntlPay === 'PO'));
 
   const totalCartons = cart.reduce((s, i) => s + Number(i.qty), 0);
+  const exceedsVolumeCap =
+    caps.maxCartonQty !== null && totalCartons > caps.maxCartonQty;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,23 +192,30 @@ export default function CheckoutPage() {
       showToast('Your order cart is empty.', 'error');
       return;
     }
+    if (exceedsVolumeCap) {
+      showToast(
+        `International Individual orders are limited to ${caps.maxCartonQty} cartons. Reduce quantity or apply to upgrade to a Verified International Company Account.`,
+        'error'
+      );
+      return;
+    }
 
     setLoading(true);
     try {
       const activeBuyerId = currentBuyer?.id || user.buyerId || '';
-      const activeCompany =
-        company || currentBuyer?.company || user.company || user.name || user.email;
-      const activeContact = contactName || user.name || currentBuyer?.contact || user.email;
+      const activeContact =
+        contactName.trim() || currentBuyer?.contact || user.name || user.email;
+      const activeCompany = caps.isIndividual
+        ? activeContact
+        : company.trim() || currentBuyer?.company || user.company || activeContact;
 
-      const destinationStr =
-        marketType === 'domestic' ? `${city.trim()}, ${region} Region` : port;
+      const destinationStr = caps.isDomestic
+        ? `${city.trim()}, ${region} Region`
+        : caps.isIndividual
+        ? [address.trim(), intlCity.trim(), country.trim()].filter(Boolean).join(', ')
+        : port;
 
-      const destinationCountry = marketType === 'domestic' ? 'Ghana' : country;
-
-      const incotermStr =
-        marketType === 'domestic'
-          ? deliveryMethod
-          : incoterm || (port ? `CIF ${port}` : 'CIF Port of Rotterdam');
+      const destinationCountry = caps.isDomestic ? 'Ghana' : country.trim();
 
       const order = await submitOrder({
         buyerId: activeBuyerId,
@@ -155,18 +223,18 @@ export default function CheckoutPage() {
         contactName: activeContact,
         destination: destinationStr,
         country: destinationCountry,
-        incoterm: incotermStr,
-        shippingNotes: notes,
-        marketType,
-        currency: marketType === 'domestic' ? 'GHS' : 'USD',
-        region: marketType === 'domestic' ? region : undefined,
-        city: marketType === 'domestic' ? city.trim() : undefined,
-        digitalAddress: marketType === 'domestic' ? digitalAddress.trim() : undefined,
-        deliveryMethod: marketType === 'domestic' ? deliveryMethod : undefined,
+        incoterm: effectiveDelivery,
+        shippingNotes: notes.trim(),
+        marketType: caps.market,
+        currency: caps.currency,
+        region: caps.isDomestic ? region : undefined,
+        city: caps.isDomestic ? city.trim() : intlCity.trim() || undefined,
+        digitalAddress: caps.isDomestic ? digitalAddress.trim() : undefined,
+        deliveryMethod: effectiveDelivery,
       });
 
-      // If buyer attached an official Purchase Order file, upload & link it to the order
-      if (poFile && marketType === 'international' && payMethod === 'PO') {
+      // Upload attached Purchase Order when eligible (Ghana Company or Verified International Company)
+      if (poFile && showPoUpload) {
         try {
           const uploaded = await api.upload.document(poFile);
           const formattedSize =
@@ -184,21 +252,26 @@ export default function CheckoutPage() {
         } catch (uploadErr) {
           console.warn('Purchase order file attachment note:', uploadErr);
           showToast(
-            'Order submitted, but the PO attachment could not be uploaded. You can share it with our desk by email.',
+            'Order submitted, but the PO attachment could not be uploaded. You can email it to sales@nyulifoods.com.',
             'error'
           );
         }
       }
 
       showToast(
-        marketType === 'domestic'
-          ? `Domestic Order ${order.id} submitted for road dispatch.`
-          : `Consignment ${order.id} submitted to NYULI Export Desk.`
+        caps.isDomestic
+          ? `Order ${order.id} submitted to NYULI Ghana Operations.`
+          : caps.isIndividual
+          ? `Air-parcel order ${order.id} submitted for freight confirmation.`
+          : `Export consignment ${order.id} submitted to NYULI Export Desk.`
       );
       router.push(`/portal/order-confirmation/${order.id}`);
-    } catch (err: any) {
-      console.error('Order checkout error:', err);
-      showToast(err?.message || 'Failed to submit order. Please try again.', 'error');
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to submit order. Please try again.';
+      showToast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -214,13 +287,13 @@ export default function CheckoutPage() {
           Your order cart is empty
         </h3>
         <p className="text-[14px] text-ink-secondary mb-6">
-          Explore our available agricultural produce and configure carton volumes to prepare your order.
+          Explore our available agricultural produce and select carton quantities to prepare your order.
         </p>
         <Link
           href="/portal/catalog"
           className="bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2.5 rounded transition-colors inline-block shadow-xs"
         >
-          Browse Product Catalog
+          Browse {caps.navLabels.catalog}
         </Link>
       </div>
     );
@@ -228,49 +301,71 @@ export default function CheckoutPage() {
 
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left Column: Line Items, Shipping, Payment */}
+      {/* Left Column: Account Tier Lock, Line Items, Destination & Logistics, Payment */}
       <div className="lg:col-span-8 space-y-6">
-        {/* Market Delivery Switcher Bar */}
-        <div className="bg-white border border-hairline rounded p-4 shadow-2xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+        {/* Account Tier Channel Banner (Locked to Registered Tier) */}
+        <div className="bg-white border border-hairline rounded p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded bg-sage/70 text-forest flex items-center justify-center shrink-0 mt-0.5">
+              {caps.isDomestic ? (
+                <MapPin className="w-4 h-4" />
+              ) : caps.canUseSeaFreight ? (
+                <Globe className="w-4 h-4" />
+              ) : (
+                <Plane className="w-4 h-4" />
+              )}
+            </div>
             <div>
-              <h2 className="font-heading font-semibold text-[16px] text-ink">
-                Order Fulfillment Channel
-              </h2>
-              <p className="text-[12.5px] text-ink-secondary">
-                Select whether this order is for local Ghana cold-chain delivery or international ocean export.
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-heading font-semibold text-[15.5px] text-ink">
+                  {caps.tierLabel}
+                </h2>
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-2 py-0.5 rounded">
+                  {caps.currencyLabel}
+                </span>
+              </div>
+              <p className="text-[12.5px] text-ink-secondary mt-0.5 leading-snug">
+                {caps.tierSummary}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 p-1 bg-surface-muted rounded-lg border border-border">
-            <button
-              type="button"
-              onClick={() => setMarketType('domestic')}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all ${
-                marketType === 'domestic'
-                  ? 'bg-white text-forest shadow-sm border border-forest/20'
-                  : 'text-ink-secondary hover:text-ink'
-              }`}
+          {(caps.canUpgradeToGhanaCompany || caps.canUpgradeToInternationalCompany) && (
+            <Link
+              href="/portal/settings#upgrade"
+              className="shrink-0 inline-flex items-center gap-1.5 text-[12px] font-semibold text-forest hover:underline bg-offwhite border border-hairline px-3 py-1.5 rounded self-start sm:self-center"
             >
-              <MapPin className="w-4 h-4 text-forest" />
-              <span>Ghana Domestic Delivery</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMarketType('international')}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all ${
-                marketType === 'international'
-                  ? 'bg-white text-forest shadow-sm border border-forest/20'
-                  : 'text-ink-secondary hover:text-ink'
-              }`}
-            >
-              <Globe className="w-4 h-4 text-forest" />
-              <span>International Ocean Freight</span>
-            </button>
-          </div>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Upgrade Account</span>
+            </Link>
+          )}
         </div>
+
+        {/* Small-Lot Cap Alert for International Individuals */}
+        {exceedsVolumeCap && (
+          <div
+            role="alert"
+            className="rounded border border-gold/60 bg-gold-soft/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px]"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-[#7A5908] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-ink">
+                  Order exceeds the {caps.maxCartonQty}-carton personal air-parcel limit ({totalCartons} cartons in cart)
+                </p>
+                <p className="text-[12.5px] text-ink-secondary mt-0.5">
+                  Reduce your cart to {caps.maxCartonQty} cartons or fewer for personal air delivery, or apply to upgrade to a Verified International Company Account for bulk &amp; sea container volumes.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/portal/settings#upgrade"
+              className="shrink-0 px-3.5 py-2 rounded bg-forest hover:bg-forest-dark text-white text-[12px] font-medium transition-colors text-center"
+            >
+              Apply for Company Upgrade
+            </Link>
+          </div>
+        )}
 
         {/* 1. Order Items */}
         <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
@@ -279,7 +374,8 @@ export default function CheckoutPage() {
               1. Selected Produce Items
             </h3>
             <span className="text-[12.5px] text-ink-secondary">
-              {cart.length} produce line(s)
+              {cart.length} item{cart.length === 1 ? '' : 's'}
+              {caps.maxCartonQty ? ` · Max ${caps.maxCartonQty} cartons total` : ''}
             </span>
           </div>
 
@@ -300,17 +396,20 @@ export default function CheckoutPage() {
                     <span className="text-[12.5px] text-ink-secondary">Cartons:</span>
                     <input
                       type="number"
-                      min={isIndividual ? 1 : 5}
-                      step={isIndividual ? 1 : 5}
+                      min={caps.minCartonQty}
+                      step={caps.cartonStep}
+                      max={caps.maxCartonQty ?? undefined}
                       value={item.qty}
-                      onChange={(e) => updateCartQty(idx, Number(e.target.value))}
+                      onChange={(e) =>
+                        updateCartQty(idx, Math.max(1, Number(e.target.value) || 1))
+                      }
                       className="input-field w-24 text-center tabular-nums font-semibold"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={() => removeCartItem(idx)}
-                    className="p-1.5 text-red-700 hover:bg-red-50 rounded transition-colors"
+                    className="p-1.5 text-red-700 hover:bg-red-50 rounded transition-colors cursor-pointer"
                     title="Remove item"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -325,58 +424,75 @@ export default function CheckoutPage() {
         <div className="bg-white border border-hairline rounded p-6 space-y-4 shadow-2xs">
           <div className="flex items-center justify-between border-b border-hairline pb-3">
             <h3 className="font-heading font-semibold text-[16px] text-ink flex items-center gap-2">
-              {marketType === 'domestic' ? (
+              {caps.isDomestic ? (
                 <>
                   <Truck className="w-4 h-4 text-forest" />
-                  <span>2. Ghana Cold-Chain Delivery Destination</span>
+                  <span>2. Ghana Cold-Chain Delivery Details</span>
+                </>
+              ) : caps.isIndividual ? (
+                <>
+                  <Plane className="w-4 h-4 text-forest" />
+                  <span>2. International Air Parcel Delivery Details</span>
                 </>
               ) : (
                 <>
                   <Globe className="w-4 h-4 text-forest" />
-                  <span>2. International Maritime Destination</span>
+                  <span>2. International Commercial Export Destination</span>
                 </>
               )}
             </h3>
-            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-forest bg-sage/60 px-2 py-0.5 rounded">
-              {marketType === 'domestic' ? 'Ghana Domestic' : 'Export Ocean Freight'}
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-forest bg-sage/60 px-2 py-0.5 rounded">
+              {caps.tierShortLabel}
             </span>
           </div>
 
+          {/* Buyer Identity Fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {!caps.isIndividual && (
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  {caps.isDomestic ? 'Business / Company Name *' : 'Company Name *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  className="input-field"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                {isIndividual
-                  ? 'Recipient / Account Name *'
-                  : marketType === 'domestic'
-                  ? 'Business / Establishment Name *'
-                  : 'Company Name *'}
-              </label>
-              <input
-                type="text"
-                required
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                placeholder={marketType === 'domestic' ? 'e.g. Accra Harvest Kitchen' : 'Buyer corporate entity'}
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Contact Person *
+                {caps.isIndividual ? 'Recipient Full Name *' : 'Receiving Contact Person *'}
               </label>
               <input
                 type="text"
                 required
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
-                placeholder="Receiving officer full name"
+                className="input-field"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Phone / WhatsApp Number *
+              </label>
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={caps.isDomestic ? '+233 24 450 2917' : '+44 20 0000 0000'}
                 className="input-field"
               />
             </div>
           </div>
 
-          {/* Domestic Specific Address Section */}
-          {marketType === 'domestic' ? (
+          {/* Tier-Specific Destination & Delivery Method Fields */}
+          {caps.isDomestic ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -405,11 +521,11 @@ export default function CheckoutPage() {
                     required
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="e.g. Accra, Tema, Kumasi"
+                    list="checkout-ghana-cities"
+                    placeholder="e.g. Kumasi, Accra, Tema"
                     className="input-field"
-                    list="checkout-cities"
                   />
-                  <datalist id="checkout-cities">
+                  <datalist id="checkout-ghana-cities">
                     {GHANA_MAJOR_CITIES.map((c) => (
                       <option key={c} value={c} />
                     ))}
@@ -420,51 +536,48 @@ export default function CheckoutPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    GhanaPost Digital Address / GPS
+                    Delivery Method *
+                  </label>
+                  <select
+                    value={effectiveDelivery}
+                    onChange={(e) => setSelectedDelivery(e.target.value)}
+                    className="input-field cursor-pointer"
+                  >
+                    {deliveryOptions.map((m) => (
+                      <option key={m.id} value={m.name}>
+                        {m.name} {m.feeStructure ? `(${m.feeStructure})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {activeDeliveryObj &&
+                    (activeDeliveryObj.estimatedWindow || activeDeliveryObj.description) && (
+                      <div className="mt-1.5 p-2 bg-sage/35 border border-sage-dark/40 rounded text-[11.5px] text-ink-secondary">
+                        {activeDeliveryObj.estimatedWindow && (
+                          <div className="flex items-center gap-1.5 font-medium text-forest">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>Window: {activeDeliveryObj.estimatedWindow}</span>
+                          </div>
+                        )}
+                        {activeDeliveryObj.description && (
+                          <p className="mt-0.5 text-ink leading-snug">
+                            {activeDeliveryObj.description}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                </div>
+
+                <div>
+                  <label className="block text-[12.5px] font-medium text-ink mb-1">
+                    GhanaPost GPS Digital Address (Optional)
                   </label>
                   <input
                     type="text"
                     value={digitalAddress}
                     onChange={(e) => setDigitalAddress(e.target.value)}
-                    placeholder="e.g. GA-183-9024"
-                    className="input-field font-mono text-[13px]"
+                    placeholder="e.g. AK-W535-55450"
+                    className="input-field"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Fulfillment Delivery Method *
-                  </label>
-                  <select
-                    value={deliveryMethod}
-                    onChange={(e) => setDeliveryMethod(e.target.value)}
-                    className="input-field cursor-pointer"
-                  >
-                    {activeDomesticMethods.length > 0
-                      ? activeDomesticMethods.map((m) => (
-                          <option key={m.id} value={m.name}>
-                            {m.name} {m.feeStructure ? `(${m.feeStructure})` : ''}
-                          </option>
-                        ))
-                      : DOMESTIC_DELIVERY_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                  </select>
-
-                  {/* Dynamic delivery details preview */}
-                  {activeDomesticMethods.find((m) => m.name === deliveryMethod) && (
-                    <div className="mt-1.5 p-2 bg-sage/35 border border-sage-dark/40 rounded text-[11.5px] text-ink-secondary">
-                      <div className="flex items-center gap-1.5 font-medium text-forest">
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <span>Transit Window: {activeDomesticMethods.find((m) => m.name === deliveryMethod)?.estimatedWindow || '24–48 Hours'}</span>
-                      </div>
-                      <p className="mt-0.5 text-ink leading-snug">
-                        {activeDomesticMethods.find((m) => m.name === deliveryMethod)?.description}
-                      </p>
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -474,15 +587,90 @@ export default function CheckoutPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Off Spintex Road, near Shell Station, Warehouse Gate 2"
+                  placeholder={
+                    caps.isIndividual
+                      ? 'House number, street name, or nearby landmark'
+                      : 'Warehouse gate, receiving dock, or business branch landmark'
+                  }
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   className="input-field"
                 />
               </div>
             </>
+          ) : caps.isIndividual ? (
+            /* International Individual: Personal Air Express / Door-to-Door */
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-ink mb-1">
+                    Destination Country *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    placeholder="e.g. United Kingdom, USA, Canada, Germany"
+                    className="input-field"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12.5px] font-medium text-ink mb-1">
+                    City &amp; Postal / ZIP Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={intlCity}
+                    onChange={(e) => setIntlCity(e.target.value)}
+                    placeholder="e.g. London SW1A 1AA"
+                    className="input-field"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-ink mb-1">
+                    Street Delivery Address *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Apartment / House No. and Street Name"
+                    className="input-field"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12.5px] font-medium text-ink mb-1">
+                    International Air Shipping Method *
+                  </label>
+                  <select
+                    value={effectiveDelivery}
+                    onChange={(e) => setSelectedDelivery(e.target.value)}
+                    className="input-field cursor-pointer"
+                  >
+                    {deliveryOptions.map((m) => (
+                      <option key={m.id} value={m.name}>
+                        {m.name} {m.estimatedWindow ? `(${m.estimatedWindow})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {activeDeliveryObj?.description && (
+                    <p className="text-[11.5px] text-ink-secondary mt-1">
+                      {activeDeliveryObj.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </>
           ) : (
-            /* International Specific Port Section */
+            /* Verified International Company: Full Sea/Air Freight & Incoterms */
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -508,6 +696,10 @@ export default function CheckoutPage() {
                     onChange={(e) => setPort(e.target.value)}
                     className="input-field cursor-pointer"
                   >
+                    {!PORTS_OF_DESTINATION.includes(
+                      port as (typeof PORTS_OF_DESTINATION)[number]
+                    ) &&
+                      port && <option value={port}>{port}</option>}
                     {PORTS_OF_DESTINATION.map((p) => (
                       <option key={p} value={p}>
                         {p}
@@ -520,47 +712,45 @@ export default function CheckoutPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Incoterms 2020 &amp; Ocean / Air Logistics Route
+                    Incoterms 2020 &amp; Ocean / Air Freight Route *
                   </label>
                   <select
-                    value={incoterm}
-                    onChange={(e) => setIncoterm(e.target.value)}
+                    value={effectiveDelivery}
+                    onChange={(e) => setSelectedDelivery(e.target.value)}
                     className="input-field cursor-pointer"
                   >
-                    {activeExportMethods.length > 0
-                      ? activeExportMethods.map((m) => (
-                          <option key={m.id} value={m.name}>
-                            {m.name} {m.feeStructure ? `[${m.feeStructure}]` : ''}
-                          </option>
-                        ))
-                      : INCOTERMS.map((inc) => (
-                          <option key={inc} value={inc}>
-                            {inc}
-                          </option>
-                        ))}
+                    {deliveryOptions.map((m) => (
+                      <option key={m.id} value={m.name}>
+                        {m.name} {m.feeStructure ? `[${m.feeStructure}]` : ''}
+                      </option>
+                    ))}
                   </select>
 
-                  {/* Dynamic export corridor details preview */}
-                  {activeExportMethods.find((m) => m.name === incoterm) && (
-                    <div className="mt-1.5 p-2 bg-sage/35 border border-sage-dark/40 rounded text-[11.5px] text-ink-secondary">
-                      <div className="flex items-center gap-1.5 font-medium text-forest">
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <span>Transit Window: {activeExportMethods.find((m) => m.name === incoterm)?.estimatedWindow || '18–24 Days Sea Transit'}</span>
+                  {activeDeliveryObj &&
+                    (activeDeliveryObj.estimatedWindow || activeDeliveryObj.description) && (
+                      <div className="mt-1.5 p-2 bg-sage/35 border border-sage-dark/40 rounded text-[11.5px] text-ink-secondary">
+                        {activeDeliveryObj.estimatedWindow && (
+                          <div className="flex items-center gap-1.5 font-medium text-forest">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>Transit Window: {activeDeliveryObj.estimatedWindow}</span>
+                          </div>
+                        )}
+                        {activeDeliveryObj.description && (
+                          <p className="mt-0.5 text-ink leading-snug">
+                            {activeDeliveryObj.description}
+                          </p>
+                        )}
                       </div>
-                      <p className="mt-0.5 text-ink leading-snug">
-                        {activeExportMethods.find((m) => m.name === incoterm)?.description}
-                      </p>
-                    </div>
-                  )}
+                    )}
                 </div>
 
                 <div>
                   <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Cold Storage Terminal Address (Optional)
+                    Cold Storage Terminal / Warehouse Address (Optional)
                   </label>
                   <input
                     type="text"
-                    placeholder="Warehouse / terminal address"
+                    placeholder="Receiving cold-store or port terminal"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     className="input-field"
@@ -572,14 +762,18 @@ export default function CheckoutPage() {
 
           <div>
             <label className="block text-[12.5px] font-medium text-ink mb-1">
-              Custom Handling or Cold-Chain Instructions
+              {caps.isIndividual
+                ? 'Delivery Instructions (Optional)'
+                : 'Custom Handling, Packaging & Cold-Chain Notes'}
             </label>
             <textarea
               rows={2}
               placeholder={
-                marketType === 'domestic'
-                  ? 'Delivery timing preference (e.g. morning delivery before 10 AM), receiving contact, temperature logging requirements...'
-                  : 'Preferred ocean shipping line (e.g. Maersk), palletization specifications, carton markings, phytosanitary requirements...'
+                caps.isDomestic
+                  ? 'Preferred delivery time window, gate instructions, or storage notes...'
+                  : caps.isIndividual
+                  ? 'Delivery instructions, phone contact preference, or packing notes...'
+                  : 'Preferred carrier/shipping line, palletization, carton markings, or phytosanitary instructions...'
               }
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -588,21 +782,25 @@ export default function CheckoutPage() {
           </div>
         </div>
 
-        {/* 3. Payment Method */}
+        {/* 3. Payment Method (Tailored Strictly to Account Tier) */}
         <div className="bg-white border border-hairline rounded p-6 space-y-4 shadow-2xs">
           <h3 className="font-heading font-semibold text-[16px] text-ink">
-            3. Payment Method &amp; Commercial Terms
+            {caps.canUseCommercialTerms
+              ? '3. Payment Method & Commercial Terms'
+              : '3. Payment Method'}
           </h3>
 
-          {marketType === 'domestic' ? (
+          {caps.isDomestic ? (
             <div className="space-y-3">
-              {PAYMENT_METHODS_DOMESTIC.map((method) => {
-                const isSelected = domesticPayMethod === method;
+              {domesticPaymentOptions.map((method) => {
+                const isSelected = effectiveDomesticPay === method;
                 return (
                   <label
                     key={method}
                     className={`border rounded-lg p-4 cursor-pointer flex items-start gap-3 transition-colors ${
-                      isSelected ? 'border-forest bg-sage/35' : 'border-hairline hover:bg-offwhite/50'
+                      isSelected
+                        ? 'border-forest bg-sage/35'
+                        : 'border-hairline hover:bg-offwhite/50'
                     }`}
                   >
                     <input
@@ -615,74 +813,95 @@ export default function CheckoutPage() {
                     />
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        {method.includes('Mobile Money') && <Smartphone className="w-4 h-4 text-forest" />}
-                        {method.includes('Bank') && <CreditCard className="w-4 h-4 text-forest" />}
-                        {method.includes('Proforma') && <FileText className="w-4 h-4 text-forest" />}
+                        {method.includes('Mobile Money') && (
+                          <Smartphone className="w-4 h-4 text-forest" />
+                        )}
+                        {method.includes('Bank') && (
+                          <CreditCard className="w-4 h-4 text-forest" />
+                        )}
+                        {method.includes('Proforma') && (
+                          <FileText className="w-4 h-4 text-forest" />
+                        )}
                         <p className="text-[13.5px] font-semibold text-ink">{method}</p>
                       </div>
                       <p className="text-[12px] text-ink-secondary mt-0.5">
                         {method.includes('Mobile Money')
-                          ? 'Instant payment settlement via MTN MoMo or Telecel Cash merchant code upon order dispatch.'
+                          ? 'Upfront payment settlement via MTN MoMo or Telecel Cash upon order confirmation.'
                           : method.includes('Bank')
-                          ? 'Direct transfer via GhIPSS Instant Pay / NIB / Ecobank settlement accounts in GHS.'
-                          : 'Official VAT commercial invoice issued for 7-day institutional payment terms.'}
+                          ? 'Direct transfer via GhIPSS Instant Pay / bank transfer in GHS.'
+                          : 'Official VAT commercial Proforma Invoice & Purchase Order billing for registered businesses.'}
                       </p>
                     </div>
                   </label>
                 );
               })}
             </div>
+          ) : caps.isIndividual ? (
+            <div className="border border-forest bg-sage/35 rounded-lg p-4 flex items-start gap-3">
+              <CreditCard className="w-5 h-5 text-forest shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[14px] font-semibold text-ink">
+                  100% Prepayment Upon Air Freight Confirmation (USD)
+                </p>
+                <p className="text-[12.5px] text-ink-secondary mt-0.5 leading-relaxed">
+                  After you submit, our team calculates exact cold-chain air shipping to your address and sends a single payment invoice (card or international wire). Orders dispatch once payment is confirmed.
+                </p>
+              </div>
+            </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label
                 className={`border rounded p-4 cursor-pointer flex items-start gap-3 transition-colors ${
-                  payMethod === 'PO' ? 'border-forest bg-sage/35' : 'border-hairline'
+                  effectiveIntlPay === 'PO' ? 'border-forest bg-sage/35' : 'border-hairline'
                 }`}
               >
                 <input
                   type="radio"
-                  name="payMethod"
+                  name="intlPay"
                   value="PO"
-                  checked={payMethod === 'PO'}
-                  onChange={() => setPayMethod('PO')}
+                  checked={effectiveIntlPay === 'PO'}
+                  onChange={() => setIntlPayMethod('PO')}
                   className="mt-1 accent-forest"
                 />
                 <div>
                   <p className="text-[14px] font-semibold text-ink">Submit Purchase Order</p>
                   <p className="text-[12.5px] text-ink-secondary mt-0.5">
-                    Upload an official buyer PO. NYULI Foods will issue a binding commercial Proforma Invoice.
+                    Attach an official company PO. NYULI Foods will issue a binding commercial Proforma Invoice.
                   </p>
                 </div>
               </label>
 
               <label
                 className={`border rounded p-4 cursor-pointer flex items-start gap-3 transition-colors ${
-                  payMethod === 'Online' ? 'border-forest bg-sage/35' : 'border-hairline'
+                  effectiveIntlPay === 'Wire' ? 'border-forest bg-sage/35' : 'border-hairline'
                 }`}
               >
                 <input
                   type="radio"
-                  name="payMethod"
-                  value="Online"
-                  checked={payMethod === 'Online'}
-                  onChange={() => setPayMethod('Online')}
+                  name="intlPay"
+                  value="Wire"
+                  checked={effectiveIntlPay === 'Wire'}
+                  onChange={() => setIntlPayMethod('Wire')}
                   className="mt-1 accent-forest"
                 />
                 <div>
-                  <p className="text-[14px] font-semibold text-ink">Bank Wire on Proforma</p>
+                  <p className="text-[14px] font-semibold text-ink">
+                    TT Bank Wire on Proforma
+                  </p>
                   <p className="text-[12.5px] text-ink-secondary mt-0.5">
-                    50% deposit upon proforma acceptance; balance upon ocean Bill of Lading issuance.
+                    50% deposit upon proforma acceptance; balance against Bill of Lading / Air Waybill issuance.
                   </p>
                 </div>
               </label>
             </div>
           )}
 
-          {payMethod === 'PO' && marketType === 'international' && (
+          {/* Official PO Upload — Available ONLY to Ghana Companies & Verified International Companies */}
+          {showPoUpload && (
             <div className="border border-dashed border-hairline bg-offwhite rounded p-4">
               <label className="block text-[12.5px] font-medium text-ink mb-1.5 flex items-center gap-1.5">
                 <Upload className="w-4 h-4 text-forest" />
-                <span>Upload Official Purchase Order (PDF / DOCX)</span>
+                <span>Upload Official Company Purchase Order (PDF / DOCX / Image)</span>
               </label>
               <input
                 type="file"
@@ -705,16 +924,14 @@ export default function CheckoutPage() {
         <h3 className="font-heading font-semibold text-[16px] text-ink border-b border-hairline pb-3 flex items-center justify-between">
           <span>Order Summary</span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-forest bg-sage/50 px-2 py-0.5 rounded">
-            {marketType === 'domestic' ? 'Ghana Cedi (GHS)' : 'Export (USD)'}
+            {caps.currencyLabel}
           </span>
         </h3>
 
         <div className="text-[13px] space-y-2.5">
           <div className="flex justify-between">
-            <span className="text-ink-secondary">Market Channel:</span>
-            <span className="font-semibold text-ink">
-              {marketType === 'domestic' ? 'Ghana Domestic' : 'International Export'}
-            </span>
+            <span className="text-ink-secondary">Account Tier:</span>
+            <span className="font-semibold text-ink">{caps.tierShortLabel}</span>
           </div>
 
           <div className="flex justify-between">
@@ -724,56 +941,80 @@ export default function CheckoutPage() {
 
           <div className="flex justify-between">
             <span className="text-ink-secondary">Total Volume:</span>
-            <span className="font-semibold text-ink tabular-nums">{totalCartons} Cartons</span>
-          </div>
-
-          <div className="flex justify-between">
-            <span className="text-ink-secondary">
-              {marketType === 'domestic' ? 'Delivery Destination:' : 'Destination Port:'}
-            </span>
-            <span className="font-medium text-ink truncate max-w-[170px] text-right">
-              {marketType === 'domestic' ? `${city}, ${region}` : port}
+            <span
+              className={`font-semibold tabular-nums ${
+                exceedsVolumeCap ? 'text-red-700' : 'text-ink'
+              }`}
+            >
+              {totalCartons} Cartons
             </span>
           </div>
 
           <div className="flex justify-between">
             <span className="text-ink-secondary">
-              {marketType === 'domestic' ? 'Logistics Route:' : 'Incoterm:'}
+              {caps.isDomestic
+                ? 'Delivery Location:'
+                : caps.isIndividual
+                ? 'Delivery Destination:'
+                : 'Destination Port:'}
             </span>
             <span className="font-medium text-ink truncate max-w-[170px] text-right">
-              {marketType === 'domestic' ? deliveryMethod : incoterm}
+              {caps.isDomestic
+                ? `${city || '—'}, ${region}`
+                : caps.isIndividual
+                ? [intlCity, country].filter(Boolean).join(', ') || '—'
+                : port}
+            </span>
+          </div>
+
+          <div className="flex justify-between">
+            <span className="text-ink-secondary">
+              {caps.canUseSeaFreight ? 'Freight / Incoterm:' : 'Delivery Method:'}
+            </span>
+            <span className="font-medium text-ink truncate max-w-[170px] text-right">
+              {effectiveDelivery}
             </span>
           </div>
 
           <div className="flex justify-between border-t border-hairline pt-2.5">
-            <span className="text-ink-secondary">Pricing &amp; Freight:</span>
+            <span className="text-ink-secondary">Billing Terms:</span>
             <span className="font-semibold text-forest">
-              {marketType === 'domestic' ? 'Local Wholesale Tariff (GHS)' : 'Per Commercial Proforma (USD)'}
+              {caps.isDomestic
+                ? caps.isIndividual
+                  ? 'Upfront Settlement (GHS)'
+                  : 'Wholesale Invoice (GHS)'
+                : caps.isIndividual
+                ? '100% Upfront Air Quote (USD)'
+                : 'Commercial Proforma (USD)'}
             </span>
           </div>
         </div>
 
         <p className="text-[12px] text-ink-secondary bg-offwhite border border-hairline rounded p-3 leading-relaxed">
-          {marketType === 'domestic'
-            ? 'Submitting logs your order directly with the NYULI cold-storage distribution depot in Accra/Techiman for automated road delivery dispatch and tracking.'
-            : 'Submitting generates a permanent consignment tracking ID and alerts the NYULI Foods Export Operations Desk in Accra for proforma issuance.'}
+          {caps.isDomestic
+            ? 'Submitting logs your order directly with the NYULI Operations Desk in Kumasi for cold-chain dispatch scheduling and live tracking.'
+            : caps.isIndividual
+            ? 'Submitting sends your air-parcel request to our Kumasi Operations Desk. We will confirm final air freight pricing and payment instructions before dispatch.'
+            : 'Submitting generates a consignment tracking ID and alerts our Export Operations Desk in Kumasi to issue your formal commercial Proforma Invoice.'}
         </p>
 
         <button
           type="submit"
-          disabled={loading}
-          className="w-full bg-forest hover:bg-forest-dark text-white text-[14px] font-medium py-3 rounded transition-colors disabled:opacity-60 flex items-center justify-center gap-2 shadow-xs"
+          disabled={loading || exceedsVolumeCap}
+          className="w-full bg-forest hover:bg-forest-dark text-white text-[14px] font-medium py-3 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-xs cursor-pointer"
         >
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Transmitting Order...</span>
+              <span>Submitting Order...</span>
             </>
           ) : (
             <>
               <span>
-                {marketType === 'domestic'
-                  ? 'Confirm Domestic Ghana Order'
+                {caps.isDomestic
+                  ? 'Confirm Ghana Order'
+                  : caps.isIndividual
+                  ? 'Submit Air Parcel Order'
                   : 'Submit Export Purchase Order'}
               </span>
               <ArrowRight className="w-4 h-4" />

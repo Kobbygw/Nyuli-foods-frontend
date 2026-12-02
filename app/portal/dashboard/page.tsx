@@ -6,6 +6,7 @@ import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
+import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { DOMESTIC_MILESTONES, SHIPMENT_MILESTONES } from '@/lib/constants';
 import { DEFAULT_CONTACT_INFO } from '@/lib/default-content';
 import {
@@ -49,16 +50,15 @@ export default function BuyerDashboardPage() {
   const matchedBuyer = buyers.find(
     (b) => (user.buyerId && b.id === user.buyerId) || (user.email && b.email === user.email)
   );
+  const caps = getBuyerCapabilities(matchedBuyer);
+  const isDomesticBuyer = caps.isDomestic;
 
-  const isDomesticBuyer = matchedBuyer
-    ? matchedBuyer.buyerType === 'domestic' ||
-      (matchedBuyer.country || '').trim().toLowerCase() === 'ghana'
-    : true;
-
-  const companyName = matchedBuyer?.company || user.company || user.name || 'Buyer Account';
+  const companyName = caps.isIndividual
+    ? matchedBuyer?.contact || user.name || 'Buyer Account'
+    : matchedBuyer?.company || user.company || user.name || 'Buyer Account';
   const buyerLocation = isDomesticBuyer
     ? [matchedBuyer?.city, matchedBuyer?.region].filter(Boolean).join(', ') || 'Ghana'
-    : matchedBuyer?.port || matchedBuyer?.country || 'Destination Port';
+    : matchedBuyer?.port || matchedBuyer?.country || 'International';
 
   const activeBuyerId = matchedBuyer?.id || user.buyerId;
   const myOrders = orders.filter(
@@ -87,7 +87,13 @@ export default function BuyerDashboardPage() {
       (spotlight.country || '').trim().toLowerCase() === 'ghana'
     : isDomesticBuyer;
 
-  const spotlightStages = spotlightIsDomestic ? DOMESTIC_MILESTONES : SHIPMENT_MILESTONES;
+  const spotlightStages = spotlight
+    ? spotlightIsDomestic
+      ? DOMESTIC_MILESTONES
+      : caps.isIndividual
+      ? caps.milestones
+      : SHIPMENT_MILESTONES
+    : caps.milestones;
   const spotlightIdx = spotlight
     ? Math.min(spotlightStages.length - 1, Math.max(0, spotlight.milestoneIndex || 0))
     : 0;
@@ -117,8 +123,13 @@ export default function BuyerDashboardPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-forest bg-sage px-2 py-0.5 rounded">
-                {isDomesticBuyer ? 'Ghana Domestic Buyer' : 'International Export Buyer'}
+                {caps.tierLabel}
               </span>
+              {matchedBuyer?.pendingUpgradeType && (
+                <span className="text-[11px] font-semibold text-[#7A5908] bg-gold-soft border border-gold/40 px-2 py-0.5 rounded">
+                  Export Company Upgrade Pending Review
+                </span>
+              )}
               <span className="text-[12.5px] font-semibold text-ink flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-forest" />
                 {companyName}

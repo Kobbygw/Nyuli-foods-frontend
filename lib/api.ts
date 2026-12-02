@@ -241,6 +241,33 @@ export const api = {
         method: 'DELETE',
       });
     },
+    requestUpgrade: async (
+      id: string,
+      payload: {
+        target_tier: 'ghana_company' | 'international_company';
+        company: string;
+        country?: string;
+        port?: string;
+        website?: string;
+      }
+    ): Promise<Buyer> => {
+      const raw = await fetchAPI<any>(`/buyers/${id}/upgrade`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return transformBuyer(raw);
+    },
+    decideUpgrade: async (
+      id: string,
+      action: 'approve' | 'decline',
+      internalNotes?: string
+    ): Promise<Buyer> => {
+      const raw = await fetchAPI<any>(`/buyers/${id}/upgrade/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ action, internal_notes: internalNotes }),
+      });
+      return transformBuyer(raw);
+    },
   },
 
   // Consignments & Orders (Domestic & Export)

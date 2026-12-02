@@ -4,6 +4,7 @@ import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
+import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
@@ -13,8 +14,13 @@ import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import { Filter, Search, X, Check, Eye, Package } from 'lucide-react';
 
 function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
-  const { products, addToCartWithQty, syncFromBackend } = usePlatformStore();
+  const { products, buyers, user, addToCartWithQty, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
+
+  const currentBuyer = buyers.find(
+    (b) => (user.buyerId && b.id === user.buyerId) || (user.email && b.email === user.email)
+  );
+  const caps = getBuyerCapabilities(currentBuyer);
 
   useEffect(() => {
     syncFromBackend().catch(() => {});
@@ -486,8 +492,10 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
         onClose={() => setInspectProduct(null)}
         isBuyerPortal={true}
         onAddToCart={(prod) => {
-          addToCartWithQty(prod.id, 100, prod.packaging);
-          showToast(`Added 100 units of ${prod.name} to your Order Cart.`);
+          addToCartWithQty(prod.id, caps.defaultCartonQty, prod.packaging);
+          showToast(
+            `Added ${caps.defaultCartonQty} carton${caps.defaultCartonQty === 1 ? '' : 's'} of ${prod.name} to your Order Cart.`
+          );
           setInspectProduct(null);
         }}
       />

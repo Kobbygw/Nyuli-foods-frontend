@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
+import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
@@ -16,8 +17,13 @@ export default function ProductDetailPage() {
   const router = useRouter();
   const id = params?.id as string;
 
-  const { products, addToCart } = usePlatformStore();
+  const { products, buyers, user, addToCartWithQty } = usePlatformStore();
   const { showToast } = useToast();
+
+  const currentBuyer = buyers.find(
+    (b) => (user.buyerId && b.id === user.buyerId) || (user.email && b.email === user.email)
+  );
+  const caps = getBuyerCapabilities(currentBuyer);
 
   const product = products.find((p) => p.id === id) || products[0];
   usePageTitle(product ? `${product.name} — Wholesale Catalog` : 'Produce Details');
@@ -41,8 +47,10 @@ export default function ProductDetailPage() {
   const related = products.filter((p) => p.id !== product.id && p.publishedBuyer);
 
   const handleAddToCart = () => {
-    addToCart(product.id);
-    showToast(`${product.name} (100 Cartons) added to order cart.`);
+    addToCartWithQty(product.id, caps.defaultCartonQty, product.packaging);
+    showToast(
+      `${product.name} (${caps.defaultCartonQty} Carton${caps.defaultCartonQty === 1 ? '' : 's'}) added to order cart.`
+    );
   };
 
   const handleQuoteSubmit = (e: React.FormEvent) => {

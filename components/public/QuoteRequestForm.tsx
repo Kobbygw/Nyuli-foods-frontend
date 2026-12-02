@@ -94,10 +94,15 @@ export function QuoteRequestForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submittedSummary, setSubmittedSummary] = useState<SubmittedSummary | null>(null);
 
-  // Live active delivery methods configured in Admin Settings for the chosen market
+  // Live active delivery methods configured in Admin Settings for the chosen market & buyer type
   const liveMarketMethods = useMemo(
-    () => deliveryMethods.filter((m) => m.isActive && m.marketType === marketType),
-    [deliveryMethods, marketType]
+    () =>
+      deliveryMethods.filter((m) => {
+        if (!m.isActive || m.marketType !== marketType) return false;
+        const audience = m.eligibleAccountTypes || 'all';
+        return audience === 'all' || audience === accountType;
+      }),
+    [deliveryMethods, marketType, accountType]
   );
 
   const deliveryOptions = useMemo(() => {
