@@ -245,10 +245,10 @@ export default function AdminOrdersPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <h1 className="font-heading font-semibold text-[22px] sm:text-[25px] text-ink leading-tight">
-              Consignment Orders &amp; Sea Freight Registry
+              Orders &amp; Fulfillment Registry
             </h1>
             <p className="text-[13.5px] text-ink-secondary">
-              Coordinate commercial purchase agreements, packhouse lot releases, statutory phytosanitary filings, and maritime reefer dispatch.
+              Manage Ghana domestic deliveries and international export orders, milestones, carrier assignments, and payments.
             </p>
           </div>
 
@@ -355,13 +355,13 @@ export default function AdminOrdersPage() {
             )}
           >
             <div className="flex items-center justify-between text-forest mb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">Ocean Freight</span>
-              <Ship className="w-3.5 h-3.5" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider">In Transit</span>
+              <Truck className="w-3.5 h-3.5" />
             </div>
             <p className="font-heading font-semibold text-[20px] text-forest tabular-nums">
-              {orders.filter((o) => o.statusLabel === 'In Transit').length}
+              {orders.filter((o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched').length}
             </p>
-            <p className="text-[11px] text-forest truncate">Reefers en route ex-Tema</p>
+            <p className="text-[11px] text-forest truncate">Road &amp; freight in transit</p>
           </button>
 
           <button
@@ -375,13 +375,13 @@ export default function AdminOrdersPage() {
             )}
           >
             <div className="flex items-center justify-between text-ink-secondary mb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">Discharged</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Delivered</span>
               <CheckCircle className="w-3.5 h-3.5 text-forest" />
             </div>
             <p className="font-heading font-semibold text-[20px] text-ink tabular-nums">
               {orders.filter((o) => o.statusLabel === 'Delivered').length}
             </p>
-            <p className="text-[11px] text-ink-secondary truncate">Received at destination</p>
+            <p className="text-[11px] text-ink-secondary truncate">Completed deliveries</p>
           </button>
         </div>
       </div>
@@ -684,9 +684,10 @@ export default function AdminOrdersPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span>Aggregated Active Pipeline:</span>
-            <strong className="text-forest font-semibold text-[13px] tabular-nums">
-              €{totalValueFiltered.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <span>Channel Split:</span>
+            <strong className="text-forest font-semibold text-[12.5px] tabular-nums">
+              {filteredOrders.filter((o) => o.marketType === 'domestic').length} Domestic &bull;{' '}
+              {filteredOrders.filter((o) => o.marketType !== 'domestic').length} Export
             </strong>
           </div>
         </div>

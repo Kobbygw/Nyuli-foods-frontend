@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
+import { DOMESTIC_MILESTONES, SHIPMENT_MILESTONES } from '@/lib/constants';
+import { DEFAULT_CONTACT_INFO } from '@/lib/default-content';
 import {
   FileText,
   Package,
@@ -13,154 +15,161 @@ import {
   CheckCircle,
   ArrowRight,
   Download,
-  AlertCircle,
-  Anchor,
-  Ship,
-  Thermometer,
   Clock,
   MapPin,
   Building2,
   Phone,
   Mail,
-  FileCheck,
-  ShieldCheck,
-  CheckCircle2,
   ArrowUpRight,
   RefreshCw,
+  Globe,
 } from 'lucide-react';
 
 export default function BuyerDashboardPage() {
-  const {
-    user,
-    orders,
-    documents,
-    buyers,
-    syncFromBackend,
-  } = usePlatformStore();
+  const { user, orders, documents, buyers, siteContent, syncFromBackend } =
+    usePlatformStore();
   const { showToast } = useToast();
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
-    setSyncing(true);
-    syncFromBackend().finally(() => setSyncing(false));
+    syncFromBackend();
   }, [syncFromBackend]);
 
   const handleManualSync = async () => {
     setSyncing(true);
     try {
       await syncFromBackend();
-      showToast('Consignment cockpit synchronized with live database.');
+      showToast('Dashboard synchronized.');
     } finally {
       setSyncing(false);
     }
   };
 
-  const buyerProfile = buyers.find((b) => b.id === user.buyerId) || {
-    company: user.company || user.name || 'Trade Partner Account',
-    port: 'Designated Port',
-    country: '',
-    status: 'Active',
-  };
+  const matchedBuyer = buyers.find(
+    (b) => (user.buyerId && b.id === user.buyerId) || (user.email && b.email === user.email)
+  );
 
-  const myOrders = orders.filter((o) => o.buyerId === user.buyerId);
+  const isDomesticBuyer = matchedBuyer
+    ? matchedBuyer.buyerType === 'domestic' ||
+      (matchedBuyer.country || '').trim().toLowerCase() === 'ghana'
+    : true;
 
-  const myDocs = documents.filter((d) => d.buyerId === user.buyerId).slice(0, 4);
+  const companyName = matchedBuyer?.company || user.company || user.name || 'Buyer Account';
+  const buyerLocation = isDomesticBuyer
+    ? [matchedBuyer?.city, matchedBuyer?.region].filter(Boolean).join(', ') || 'Ghana'
+    : matchedBuyer?.port || matchedBuyer?.country || 'Destination Port';
+
+  const activeBuyerId = matchedBuyer?.id || user.buyerId;
+  const myOrders = orders.filter(
+    (o) =>
+      (activeBuyerId && o.buyerId === activeBuyerId) ||
+      (user.company && o.buyerCompany === user.company)
+  );
+
+  const myDocs = documents
+    .filter((d) => activeBuyerId && d.buyerId === activeBuyerId)
+    .slice(0, 4);
 
   const activeOrdersCount = myOrders.filter((o) => o.statusLabel !== 'Delivered').length;
-  const inTransitCount = myOrders.filter((o) => o.statusLabel === 'In Transit').length;
+  const inTransitCount = myOrders.filter(
+    (o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched'
+  ).length;
   const pendingPayCount = myOrders.filter((o) => o.paymentStatus !== 'Paid in Full').length;
   const completedCount = myOrders.filter((o) => o.statusLabel === 'Delivered').length;
 
-  const spotlight = myOrders.find((o) => o.statusLabel === 'In Transit') || myOrders[0];
-  const spotlightStages = ['Order Confirmed', 'Processing', 'Exported', 'In Transit', 'Delivered'];
+  const spotlight =
+    myOrders.find((o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched') ||
+    myOrders[0];
+
+  const spotlightIsDomestic = spotlight
+    ? spotlight.marketType === 'domestic' ||
+      (spotlight.country || '').trim().toLowerCase() === 'ghana'
+    : isDomesticBuyer;
+
+  const spotlightStages = spotlightIsDomestic ? DOMESTIC_MILESTONES : SHIPMENT_MILESTONES;
   const spotlightIdx = spotlight
-    ? Math.min(4, spotlight.milestoneIndex >= 4 ? spotlight.milestoneIndex - 1 : spotlight.milestoneIndex)
+    ? Math.min(spotlightStages.length - 1, Math.max(0, spotlight.milestoneIndex || 0))
     : 0;
 
-  const totalOutstanding = myOrders.reduce((sum, o) => {
-    if (o.paymentStatus !== 'Paid in Full') {
-      const raw = (o.balance || '$0').replace(/[^0-9.]/g, '');
-      return sum + (parseFloat(raw) || 0);
-    }
-    return sum;
-  }, 0);
-
-  const tradeOfficer = {
-    name: 'Emmanuel Mensah',
-    title: 'Senior Export Operations Manager',
-    email: 'trade@nyulifoods.com',
-    phone: '+233 (0) 30 200 0001',
-    station: 'Tema Port Operations, Ghana',
+  const contactInfo = {
+    ...DEFAULT_CONTACT_INFO,
+    ...(siteContent?.contact_info?.content_data || {}),
   };
+  const supportEmail = contactInfo.supportEmail || contactInfo.email || 'support@nyulifoods.com';
+  const supportPhone = contactInfo.phone || contactInfo.phoneWhatsApp || '';
 
   const handleDownload = (docName: string) => {
-    showToast(`Downloading certified document: ${docName}`);
+    showToast(`Preparing document: ${docName}`);
   };
 
   return (
     <div className="space-y-6">
-      {/* 1. Enterprise Trade Identity Header */}
+      {/* 1. Account Overview Header */}
       <div className="bg-white border border-hairline rounded p-5 sm:p-6 shadow-2xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-forest bg-sage px-2 py-0.5 rounded">
-                Verified B2B Importer
+                {isDomesticBuyer ? 'Ghana Domestic Buyer' : 'International Export Buyer'}
               </span>
-              <span className="text-white/30 text-[11px] hidden sm:inline">&bull;</span>
               <span className="text-[12.5px] font-semibold text-ink flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-forest" />
-                {buyerProfile.company}
+                {companyName}
               </span>
-              <span className="text-white/30 text-[11px] hidden sm:inline">&bull;</span>
               <span className="text-[12px] text-ink-secondary flex items-center gap-1">
-                <Anchor className="w-3.5 h-3.5 text-forest" />
-                Discharge: {buyerProfile.port}
+                {isDomesticBuyer ? (
+                  <MapPin className="w-3.5 h-3.5 text-forest" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5 text-forest" />
+                )}
+                {buyerLocation}
               </span>
             </div>
 
             <h1 className="font-heading font-semibold text-[22px] sm:text-[25px] text-ink leading-tight">
-              Commercial Trade Cockpit
+              Buyer Dashboard
             </h1>
             <p className="text-[13.5px] text-ink-secondary">
-              Logged in as <strong className="text-ink">{user.name}</strong> &bull; Maritime cold chain monitoring &amp; consignment fulfillment ex-Port of Tema.
+              Signed in as <strong className="text-ink">{user.name || user.email}</strong> &bull;{' '}
+              {isDomesticBuyer
+                ? 'Place wholesale orders, track road deliveries, and access invoices.'
+                : 'Manage purchase orders, track freight milestones, and access trade documents.'}
             </p>
           </div>
 
-          {/* Quick Trade Triggers */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={handleManualSync}
               disabled={syncing}
-              className="text-[12.5px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3.5 py-2 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="text-[12.5px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3.5 py-2 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-forest'}`} />
-              <span>{syncing ? 'Syncing...' : 'Sync Live Data'}</span>
+              <span>{syncing ? 'Syncing...' : 'Refresh'}</span>
             </button>
             <Link
               href="/portal/documents"
               className="text-[12.5px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3.5 py-2 rounded transition-colors inline-flex items-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5 text-forest" />
-              <span>Document Vault</span>
+              <span>Documents</span>
             </Link>
             <Link
               href="/portal/catalog"
               className="bg-forest hover:bg-forest-dark text-white text-[12.5px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5 shadow-xs"
             >
               <Package className="w-3.5 h-3.5" />
-              <span>+ New Consignment Order</span>
+              <span>New Order</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* 2. Four Core Trade KPI Cards */}
+      {/* 2. Four Core KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white border border-hairline rounded p-5 hover-lift">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[12.5px] font-medium text-ink-secondary">Active Consignments</span>
+            <span className="text-[12.5px] font-medium text-ink-secondary">Active Orders</span>
             <div className="w-8 h-8 rounded bg-forest/10 flex items-center justify-center text-forest">
               <Package className="w-4 h-4" />
             </div>
@@ -168,40 +177,46 @@ export default function BuyerDashboardPage() {
           <p className="font-heading font-semibold text-[26px] text-ink tabular-nums">
             {activeOrdersCount}
           </p>
-          <p className="text-[12px] text-ink-secondary mt-1">Confirmed, in processing, or in transit</p>
+          <p className="text-[12px] text-ink-secondary mt-1">
+            Confirmed, in preparation, or in transit
+          </p>
         </div>
 
         <div className="bg-white border border-hairline rounded p-5 hover-lift">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[12.5px] font-medium text-ink-secondary">Reefer Sea Freight</span>
+            <span className="text-[12.5px] font-medium text-ink-secondary">In Transit</span>
             <div className="w-8 h-8 rounded bg-gold/15 flex items-center justify-center text-forest-dark">
-              <Ship className="w-4 h-4 text-forest" />
+              <Truck className="w-4 h-4 text-forest" />
             </div>
           </div>
           <p className="font-heading font-semibold text-[26px] text-ink tabular-nums">
             {inTransitCount}
           </p>
-          <p className="text-[12px] text-ink-secondary mt-1">Containers en route to discharge port</p>
+          <p className="text-[12px] text-ink-secondary mt-1">
+            {isDomesticBuyer ? 'Orders currently out for delivery' : 'Shipments currently en route'}
+          </p>
         </div>
 
         <div className="bg-white border border-hairline rounded p-5 hover-lift">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[12.5px] font-medium text-ink-secondary">Open Proforma Balance</span>
+            <span className="text-[12.5px] font-medium text-ink-secondary">Pending Payment</span>
             <div className="w-8 h-8 rounded bg-offwhite border border-hairline flex items-center justify-center text-ink-secondary">
               <CreditCard className="w-4 h-4" />
             </div>
           </div>
           <p className="font-heading font-semibold text-[26px] text-ink tabular-nums">
-            ${totalOutstanding.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {pendingPayCount}
           </p>
           <p className="text-[12px] text-ink-secondary mt-1">
-            {pendingPayCount} order{pendingPayCount === 1 ? '' : 's'} with open wire balance
+            {pendingPayCount === 0
+              ? 'All order invoices settled'
+              : `Order${pendingPayCount === 1 ? '' : 's'} with balance due (${isDomesticBuyer ? 'GHS' : 'USD'})`}
           </p>
         </div>
 
         <div className="bg-white border border-hairline rounded p-5 hover-lift">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[12.5px] font-medium text-ink-secondary">Delivered Consignments</span>
+            <span className="text-[12.5px] font-medium text-ink-secondary">Delivered</span>
             <div className="w-8 h-8 rounded bg-forest/10 flex items-center justify-center text-forest">
               <CheckCircle className="w-4 h-4" />
             </div>
@@ -209,7 +224,7 @@ export default function BuyerDashboardPage() {
           <p className="font-heading font-semibold text-[26px] text-ink tabular-nums">
             {completedCount}
           </p>
-          <p className="text-[12px] text-ink-secondary mt-1">Successfully cleared and received</p>
+          <p className="text-[12px] text-ink-secondary mt-1">Completed and received</p>
         </div>
       </div>
 
@@ -220,33 +235,39 @@ export default function BuyerDashboardPage() {
             <Package className="w-6 h-6" />
           </div>
           <h3 className="font-heading font-semibold text-[18px] text-ink mb-1.5">
-            You have not placed an order yet.
+            You haven&rsquo;t placed an order yet
           </h3>
           <p className="text-[14px] text-ink-secondary max-w-[440px] mx-auto mb-6 leading-relaxed">
-            Explore our available Ghanaian agricultural products, review packaging specifications, and submit a purchase order or custom quote request.
+            Browse our available Ghanaian agricultural produce, review packaging specifications, and submit your first wholesale order.
           </p>
           <Link
             href="/portal/catalog"
             className="inline-flex items-center gap-2 bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2.5 rounded transition-colors"
           >
-            <span>Explore Produce Catalog</span>
+            <span>Browse Product Catalog</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       ) : (
         <>
-          {/* 4. Active Shipment Telemetry & Cold-Chain Spotlight */}
+          {/* 3. Active Order Spotlight */}
           {spotlight && (
             <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
-              <div className="p-5 sm:p-6 border-b border-hairline">
+              <div className="p-5 sm:p-6">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-hairline">
                   <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-forest bg-sage px-2 py-0.5 rounded">
-                        Active Freight Consignment
+                        {spotlightIsDomestic ? 'Active Domestic Delivery' : 'Active Export Consignment'}
                       </span>
                       <Badge status={spotlight.statusLabel} />
-                      <span className="text-ink-secondary text-[12px]">Incoterm: {spotlight.incoterm || 'CIF'}</span>
+                      {(spotlight.deliveryMethod || spotlight.incoterm) && (
+                        <span className="text-ink-secondary text-[12px]">
+                          {spotlightIsDomestic
+                            ? spotlight.deliveryMethod || spotlight.incoterm
+                            : spotlight.incoterm}
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="font-heading font-semibold text-[19px] sm:text-[20px] text-ink">
@@ -256,12 +277,12 @@ export default function BuyerDashboardPage() {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-secondary pt-0.5">
                       <span className="flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-forest" />
-                        Discharge Port: <strong className="text-ink">{spotlight.destination}</strong>
+                        Destination: <strong className="text-ink">{spotlight.destination}</strong>
                       </span>
                       {spotlight.logistics?.eta && (
                         <span className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-gold" />
-                          Est. Vessel Arrival:{' '}
+                          <Clock className="w-3.5 h-3.5 text-forest" />
+                          {spotlightIsDomestic ? 'Est. Delivery:' : 'Est. Arrival:'}{' '}
                           <strong className="text-forest tabular-nums">{spotlight.logistics.eta}</strong>
                         </span>
                       )}
@@ -272,65 +293,59 @@ export default function BuyerDashboardPage() {
                     href={`/portal/orders/${spotlight.id}`}
                     className="bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2.5 rounded shrink-0 self-start md:self-center transition-colors inline-flex items-center gap-1.5 shadow-xs"
                   >
-                    <span>Track Full Consignment</span>
+                    <span>Track Order</span>
                     <ArrowUpRight className="w-4 h-4" />
                   </Link>
                 </div>
 
-                {/* Cold Chain Reefer Sensor & Maritime Log */}
+                {/* Real Logistics Details Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
                   <div className="p-3 bg-offwhite border border-hairline rounded text-[12px]">
                     <span className="text-ink-secondary block text-[11px] uppercase tracking-wider">
-                      Ocean Carrier
+                      {spotlightIsDomestic ? 'Courier / Dispatch' : 'Carrier'}
                     </span>
-                    <strong className="text-ink font-semibold">
-                      {spotlight.logistics?.carrier || 'Pending Dispatch Assignment'}
+                    <strong className="text-ink font-semibold block truncate mt-0.5">
+                      {spotlight.logistics?.carrier || 'Pending Assignment'}
                     </strong>
                   </div>
                   <div className="p-3 bg-offwhite border border-hairline rounded text-[12px]">
                     <span className="text-ink-secondary block text-[11px] uppercase tracking-wider">
-                      Container / Seal No.
+                      {spotlightIsDomestic ? 'Vehicle / Ref' : 'Container / Ref'}
                     </span>
-                    <strong className="text-ink font-semibold tabular-nums">
-                      {spotlight.logistics?.containerNo || 'Pending In-Gate Seal'}
+                    <strong className="text-ink font-semibold tabular-nums block truncate mt-0.5">
+                      {spotlight.logistics?.containerNo ||
+                        spotlight.logistics?.trackingRef ||
+                        'Pending'}
                     </strong>
                   </div>
                   <div className="p-3 bg-offwhite border border-hairline rounded text-[12px]">
                     <span className="text-ink-secondary block text-[11px] uppercase tracking-wider">
-                      Reefer Core Temp
+                      Payment Status
                     </span>
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-forest tabular-nums">
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          spotlight.statusLabel === 'In Transit' || spotlight.statusLabel === 'Delivered'
-                            ? 'bg-emerald-500'
-                            : 'bg-amber-500'
-                        }`}
-                      />
-                      {spotlight.statusLabel === 'In Transit' || spotlight.statusLabel === 'Delivered'
-                        ? '-18.4°C Logged'
-                        : 'Ambient / Pre-Cooling'}
-                    </span>
+                    <strong className="text-ink font-semibold block truncate mt-0.5">
+                      {spotlight.paymentStatus}
+                    </strong>
                   </div>
                   <div className="p-3 bg-offwhite border border-hairline rounded text-[12px]">
                     <span className="text-ink-secondary block text-[11px] uppercase tracking-wider">
-                      Phytosanitary Protocol
+                      {spotlightIsDomestic ? 'Est. Delivery' : 'Est. Arrival'}
                     </span>
-                    <span className="font-semibold text-ink flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-forest" />
-                      {spotlight.statusLabel === 'In Transit' || spotlight.statusLabel === 'Delivered'
-                        ? 'PPRSD Verified'
-                        : 'Inspection Queued'}
-                    </span>
+                    <strong className="text-ink font-semibold tabular-nums block truncate mt-0.5">
+                      {spotlight.logistics?.eta || 'Pending Schedule'}
+                    </strong>
                   </div>
                 </div>
 
-                {/* 5-Step Horizontal Shipment Pipeline */}
+                {/* Horizontal Fulfillment Progress Pipeline */}
                 <div className="pt-6">
                   <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink-secondary mb-3">
-                    Maritime Supply Chain Pipeline
+                    {spotlightIsDomestic ? 'Delivery Progress' : 'Export Fulfillment Progress'}
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                  <div
+                    className={`grid grid-cols-1 gap-2.5 ${
+                      spotlightStages.length === 5 ? 'sm:grid-cols-5' : 'sm:grid-cols-3 lg:grid-cols-6'
+                    }`}
+                  >
                     {spotlightStages.map((stage, i) => {
                       const done = i < spotlightIdx;
                       const curr = i === spotlightIdx;
@@ -345,12 +360,7 @@ export default function BuyerDashboardPage() {
                               : 'border-hairline bg-offwhite/50'
                           }`}
                         >
-                          <div className="flex items-center gap-2 mb-1">
-                            <span
-                              className={`w-2 h-2 rounded-full ${
-                                curr ? 'bg-forest' : done ? 'bg-forest' : 'bg-hairline'
-                              }`}
-                            />
+                          <div className="flex items-center justify-between gap-2 mb-1">
                             <span
                               className={`text-[10.5px] font-semibold uppercase tracking-wider ${
                                 curr || done ? 'text-forest' : 'text-ink-secondary'
@@ -358,9 +368,10 @@ export default function BuyerDashboardPage() {
                             >
                               0{i + 1}
                             </span>
+                            {done && <CheckCircle className="w-3.5 h-3.5 text-forest shrink-0" />}
                           </div>
                           <p
-                            className={`text-[12.5px] font-medium truncate ${
+                            className={`text-[12px] font-medium leading-snug ${
                               curr || done ? 'text-ink' : 'text-ink-secondary'
                             }`}
                           >
@@ -375,14 +386,17 @@ export default function BuyerDashboardPage() {
             </div>
           )}
 
-          {/* 5. Two-Column Workspace: Consignments + Account Desk / Vault */}
+          {/* 4. Recent Orders + Support Desk & Documents */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* Left 8 Cols: Recent Consignments Table */}
             <div className="xl:col-span-8 bg-white border border-hairline rounded overflow-hidden shadow-2xs">
               <div className="px-5 py-4 border-b border-hairline flex items-center justify-between">
                 <div>
-                  <h3 className="font-heading font-semibold text-[15.5px] text-ink">Recent Consignments</h3>
-                  <p className="text-[12px] text-ink-secondary mt-0.5">Commercial purchase orders and tracking status</p>
+                  <h3 className="font-heading font-semibold text-[15.5px] text-ink">
+                    Recent Orders
+                  </h3>
+                  <p className="text-[12px] text-ink-secondary mt-0.5">
+                    Your latest purchase orders and delivery statuses
+                  </p>
                 </div>
                 <Link
                   href="/portal/orders"
@@ -403,14 +417,15 @@ export default function BuyerDashboardPage() {
                     <div>
                       <p className="font-medium text-ink text-[14px]">{o.product}</p>
                       <p className="text-[12px] text-ink-secondary mt-0.5">
-                        Volume: <span className="tabular-nums font-medium text-ink">{o.quantity}</span> &bull; Port: <span className="text-ink">{o.destination}</span>
+                        Volume: <span className="tabular-nums font-medium text-ink">{o.quantity}</span>{' '}
+                        &bull; Destination: <span className="text-ink">{o.destination}</span>
                       </p>
                     </div>
                     <Link
                       href={`/portal/orders/${o.id}`}
                       className="w-full inline-flex items-center justify-center gap-1 text-[12px] font-semibold text-forest bg-sage/40 hover:bg-sage py-1.5 rounded transition-colors"
                     >
-                      <span>View Consignment Details</span>
+                      <span>View Order Details</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
@@ -423,9 +438,9 @@ export default function BuyerDashboardPage() {
                   <thead>
                     <tr className="bg-offwhite/80 border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">
                       <th className="py-3 px-4 font-semibold">Order ID</th>
-                      <th className="py-3 px-4 font-semibold">Produce Specification</th>
+                      <th className="py-3 px-4 font-semibold">Product</th>
                       <th className="py-3 px-4 font-semibold">Volume</th>
-                      <th className="py-3 px-4 font-semibold">Destination Port</th>
+                      <th className="py-3 px-4 font-semibold">Destination</th>
                       <th className="py-3 px-4 font-semibold">Status</th>
                       <th className="py-3 px-4 font-semibold text-right">Action</th>
                     </tr>
@@ -461,64 +476,69 @@ export default function BuyerDashboardPage() {
               </div>
             </div>
 
-            {/* Right 4 Cols: Account Manager + Document Vault Snapshot */}
+            {/* Right 4 Cols: Operations Support Desk + Document Vault */}
             <div className="xl:col-span-4 space-y-6">
-              {/* Assigned Trade Desk Officer Card */}
               <div className="bg-white border border-hairline rounded p-5 shadow-2xs space-y-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-forest">
-                      Trade Desk Representative
-                    </span>
-                    <h3 className="font-heading font-semibold text-[16px] text-ink mt-0.5">
-                      {tradeOfficer.name}
-                    </h3>
-                    <p className="text-[12px] text-ink-secondary">{tradeOfficer.title}</p>
-                  </div>
-                  <div className="w-10 h-10 rounded-full bg-forest text-white flex items-center justify-center font-heading font-semibold text-[14px]">
-                    EM
-                  </div>
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-forest">
+                    NYULI Support Desk
+                  </span>
+                  <h3 className="font-heading font-semibold text-[16px] text-ink mt-0.5">
+                    Orders &amp; Logistics Support
+                  </h3>
+                  <p className="text-[12px] text-ink-secondary">
+                    {isDomesticBuyer
+                      ? 'Domestic wholesale & cold-chain delivery assistance'
+                      : 'International export orders & documentation assistance'}
+                  </p>
                 </div>
 
-                <div className="space-y-2 text-[12.5px] pt-1 border-t border-hairline text-ink-secondary">
+                <div className="space-y-2 text-[12.5px] pt-2 border-t border-hairline text-ink-secondary">
                   <div className="flex items-center gap-2">
                     <Mail className="w-3.5 h-3.5 text-forest shrink-0" />
-                    <a href={`mailto:${tradeOfficer.email}`} className="text-ink hover:text-forest transition-colors">
-                      {tradeOfficer.email}
+                    <a
+                      href={`mailto:${supportEmail}`}
+                      className="text-ink hover:text-forest transition-colors truncate"
+                    >
+                      {supportEmail}
                     </a>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-3.5 h-3.5 text-forest shrink-0" />
-                    <a href={`tel:${tradeOfficer.phone}`} className="text-ink hover:text-forest transition-colors">
-                      {tradeOfficer.phone}
-                    </a>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-3.5 h-3.5 text-forest shrink-0" />
-                    <span>{tradeOfficer.station}</span>
-                  </div>
+                  {supportPhone && (
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-3.5 h-3.5 text-forest shrink-0" />
+                      <a
+                        href={`tel:${supportPhone}`}
+                        className="text-ink hover:text-forest transition-colors"
+                      >
+                        {supportPhone}
+                      </a>
+                    </div>
+                  )}
                 </div>
 
                 <a
-                  href={`mailto:${tradeOfficer.email}?subject=Consignment%20Inquiry%20-%20${encodeURIComponent(buyerProfile.company)}`}
+                  href={`mailto:${supportEmail}?subject=${encodeURIComponent(`Order Support — ${companyName}`)}`}
                   className="w-full bg-offwhite hover:bg-forest hover:text-white text-ink text-[12.5px] font-medium py-2 rounded border border-hairline transition-colors text-center block"
                 >
-                  Direct Trade Desk Inquiry
+                  Contact Support Desk
                 </a>
               </div>
 
-              {/* Recent Certified Trade Documents */}
               <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
                 <div className="px-5 py-4 border-b border-hairline flex items-center justify-between">
                   <div>
-                    <h3 className="font-heading font-semibold text-[15px] text-ink">Certified Documents</h3>
-                    <p className="text-[11.5px] text-ink-secondary">Export clearance &amp; bills</p>
+                    <h3 className="font-heading font-semibold text-[15px] text-ink">
+                      Documents
+                    </h3>
+                    <p className="text-[11.5px] text-ink-secondary">
+                      {isDomesticBuyer ? 'Invoices & delivery records' : 'Invoices & export certificates'}
+                    </p>
                   </div>
                   <Link
                     href="/portal/documents"
                     className="text-[12px] font-semibold text-forest hover:underline"
                   >
-                    Vault &rarr;
+                    View All &rarr;
                   </Link>
                 </div>
 

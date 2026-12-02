@@ -94,7 +94,9 @@ export default function BuyerCatalogPage() {
             <Filter className="w-4 h-4 text-forest" />
             <span className="font-heading font-semibold text-[14.5px] text-ink">Catalog Filters &amp; Search</span>
             {hasActiveFilters && (
-              <span className="w-2 h-2 rounded-full bg-forest animate-pulse" />
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage px-1.5 py-0.5 rounded">
+                Active
+              </span>
             )}
           </div>
           <div className="flex items-center gap-2">

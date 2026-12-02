@@ -24,7 +24,7 @@ export default function BuyerOrdersPage() {
         <div>
           <h2 className="font-heading font-semibold text-[22px] text-ink">My Orders</h2>
           <p className="text-[14px] text-ink-secondary">
-            Review active and historical consignments, payment records, and cold-chain milestones.
+            Review active and historical orders, payment records, and delivery progress.
           </p>
         </div>
         <Link
@@ -32,7 +32,7 @@ export default function BuyerOrdersPage() {
           className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-4 py-2 rounded self-start transition-colors"
         >
           <Plus className="w-4 h-4" />
-          <span>New Purchase Order</span>
+          <span>New Order</span>
         </Link>
       </div>
 
@@ -42,7 +42,7 @@ export default function BuyerOrdersPage() {
             No orders placed yet
           </p>
           <p className="text-[13.5px] text-ink-secondary mb-4">
-            Explore our product catalog to submit your first container consignment.
+            Browse our product catalog to place your first wholesale order.
           </p>
           <Link
             href="/portal/catalog"
@@ -72,7 +72,7 @@ export default function BuyerOrdersPage() {
                 <div>
                   <p className="font-medium text-ink text-[14.5px]">{o.product}</p>
                   <p className="text-[12px] text-ink-secondary mt-0.5">
-                    Volume: <span className="font-medium text-ink tabular-nums">{o.quantity}</span> &bull; Port: <span className="text-ink">{o.destination}</span>
+                    Volume: <span className="font-medium text-ink tabular-nums">{o.quantity}</span> &bull; Destination: <span className="text-ink">{o.destination}</span>
                   </p>
                 </div>
 
