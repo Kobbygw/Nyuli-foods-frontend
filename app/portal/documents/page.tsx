@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 
-export default function BuyerDocumentsPage() {
+function BuyerDocumentsContent({ initialQuery }: { initialQuery: string }) {
   const { documents, buyers, user, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -15,7 +16,7 @@ export default function BuyerDocumentsPage() {
     syncFromBackend();
   }, [syncFromBackend]);
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQuery);
   const [docType, setDocType] = useState('ALL');
 
   const activeBuyerId = user.buyerId || buyers.find((b) => b.email === user.email)?.id;
@@ -28,7 +29,12 @@ export default function BuyerDocumentsPage() {
     return myDocs.filter((d) => {
       const q = search.trim().toLowerCase();
       const matchSearch =
-        !q || d.orderId.toLowerCase().includes(q) || d.name.toLowerCase().includes(q);
+        !q ||
+        [d.orderId, d.name, d.type, d.certificateNo, d.issuer]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
       const matchType = docType === 'ALL' || d.type === docType;
 
       return matchSearch && matchType;
@@ -177,5 +183,19 @@ export default function BuyerDocumentsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function BuyerDocumentsWithParams() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  return <BuyerDocumentsContent key={initialQuery} initialQuery={initialQuery} />;
+}
+
+export default function BuyerDocumentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <BuyerDocumentsWithParams />
+    </Suspense>
   );
 }

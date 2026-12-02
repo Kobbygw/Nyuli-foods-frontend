@@ -1,18 +1,35 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
-import { ArrowRight, Users, ShieldAlert, CheckCircle, PauseCircle, RefreshCw } from 'lucide-react';
+import {
+  ArrowRight,
+  Users,
+  ShieldAlert,
+  CheckCircle,
+  PauseCircle,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
 
-export default function AdminBuyersPage() {
+function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
   const { buyers, orders, syncFromBackend } = usePlatformStore();
   const [syncing, setSyncing] = useState(false);
+  const [search, setSearch] = useState(initialQuery);
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [marketFilter, setMarketFilter] = useState<'ALL' | 'domestic' | 'international'>('ALL');
 
   useEffect(() => {
-    setSyncing(true);
-    syncFromBackend().finally(() => setSyncing(false));
+    Promise.resolve()
+      .then(() => {
+        setSyncing(true);
+        return syncFromBackend();
+      })
+      .finally(() => setSyncing(false));
   }, [syncFromBackend]);
 
   const handleManualSync = async () => {
@@ -23,6 +40,27 @@ export default function AdminBuyersPage() {
       setSyncing(false);
     }
   };
+
+  const filteredBuyers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return buyers.filter((b) => {
+      const isDomestic = b.buyerType === 'domestic' || b.country === 'Ghana';
+      const matchMarket =
+        marketFilter === 'ALL' ||
+        (marketFilter === 'domestic' ? isDomestic : !isDomestic);
+      const matchStatus = statusFilter === 'ALL' || b.status === statusFilter;
+      const matchSearch =
+        !q ||
+        [b.company, b.contact, b.email, b.country, b.city, b.region, b.port, b.status]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      return matchMarket && matchStatus && matchSearch;
+    });
+  }, [buyers, search, statusFilter, marketFilter]);
+
+  const hasActiveFilters = Boolean(search.trim()) || statusFilter !== 'ALL' || marketFilter !== 'ALL';
 
   const total = buyers.length;
   const active = buyers.filter((b) => b.status === 'Active').length;
@@ -84,6 +122,66 @@ export default function AdminBuyersPage() {
         </div>
       </div>
 
+      {/* Search & Filters */}
+      <div className="bg-white border border-hairline rounded p-4 flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by company, contact, email, or country..."
+            className="input-field pl-9 pr-8 w-full"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-ink-secondary hover:text-ink"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="input-field sm:w-[200px]"
+        >
+          <option value="ALL">All Account Statuses</option>
+          <option value="Active">Active</option>
+          <option value="Pending Admin Approval">Pending Admin Approval</option>
+          <option value="Suspended">Suspended</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+
+        <select
+          value={marketFilter}
+          onChange={(e) => setMarketFilter(e.target.value as 'ALL' | 'domestic' | 'international')}
+          className="input-field sm:w-[190px]"
+        >
+          <option value="ALL">All Markets</option>
+          <option value="domestic">Ghana Domestic</option>
+          <option value="international">International Export</option>
+        </select>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setStatusFilter('ALL');
+              setMarketFilter('ALL');
+            }}
+            className="text-[12.5px] font-medium text-forest hover:underline px-2 py-1"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+
       {/* Buyers Table */}
       <div className="bg-white border border-hairline rounded overflow-hidden">
         {buyers.length === 0 ? (
@@ -94,11 +192,19 @@ export default function AdminBuyersPage() {
               Applications submitted through the buyer registration desk will appear here for KYC verification.
             </p>
           </div>
+        ) : filteredBuyers.length === 0 ? (
+          <div className="py-14 text-center px-4">
+            <Search className="w-8 h-8 text-ink-secondary/40 mx-auto mb-2" />
+            <p className="font-semibold text-ink text-[15px]">No buyers match your filters</p>
+            <p className="text-[13px] text-ink-secondary mt-1">
+              Try adjusting your search query or status filter.
+            </p>
+          </div>
         ) : (
           <div className="overflow-hidden">
             {/* Mobile Card View */}
             <div className="md:hidden divide-y divide-hairline">
-              {buyers.map((b) => {
+              {filteredBuyers.map((b) => {
                 const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
                 return (
                   <Link
@@ -149,7 +255,7 @@ export default function AdminBuyersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline">
-                  {buyers.map((b) => {
+                  {filteredBuyers.map((b) => {
                     const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
                     return (
                       <tr
@@ -196,5 +302,19 @@ export default function AdminBuyersPage() {
         )}
       </div>
     </div>
+  );
+}
+
+function AdminBuyersWithParams() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  return <AdminBuyersContent key={initialQuery} initialQuery={initialQuery} />;
+}
+
+export default function AdminBuyersPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminBuyersWithParams />
+    </Suspense>
   );
 }

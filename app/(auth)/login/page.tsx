@@ -16,7 +16,7 @@ function LoginFormContent() {
   const sessionExpiredNotice = searchParams.get('reason') === 'session_expired';
   const redirectTarget = searchParams.get('redirect') || '';
 
-  const { user, setUser } = usePlatformStore();
+  const { user, setUser, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -72,6 +72,7 @@ function LoginFormContent() {
 
       setUser(userObj);
       document.cookie = `nyuli_session=${userObj.role}; path=/; max-age=86400; SameSite=Lax`;
+      void syncFromBackend();
       showToast(`Signed in successfully as ${userObj.name}`);
 
       // Honor safe redirect parameter (respecting RBAC boundaries)

@@ -2,9 +2,9 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { performLogout } from '@/lib/auth';
+import { DesktopPortalSearch, MobilePortalSearch } from '@/components/shell/PortalSearch';
 import {
   Menu,
   Search,
@@ -12,11 +12,6 @@ import {
   Bell,
   ChevronDown,
   LogOut,
-  ArrowRightLeft,
-  X,
-  Package,
-  FileText,
-  Users,
   Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -28,17 +23,14 @@ export interface TopbarProps {
 }
 
 export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps) {
-  const router = useRouter();
-  const { user, logout, cart, notifications, markNotificationRead, markAllNotificationsRead, orders, products, buyers } =
+  const { user, cart, notifications, markNotificationRead, markAllNotificationsRead } =
     usePlatformStore();
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showSearchResults, setShowSearchResults] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  const searchRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -50,9 +42,6 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
   // Click outside listener for dropdowns
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setShowSearchResults(false);
-      }
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setShowNotifs(false);
       }
@@ -63,44 +52,6 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  // Filter omni-search
-  const q = searchQuery.trim().toLowerCase();
-  const visibleOrders = isAdmin
-    ? orders
-    : orders.filter((o) => o.buyerId === user.buyerId);
-
-  const matchedOrders = q
-    ? visibleOrders.filter(
-        (o) =>
-          o.id.toLowerCase().includes(q) ||
-          o.product.toLowerCase().includes(q) ||
-          o.destination.toLowerCase().includes(q)
-      )
-    : [];
-
-  const matchedProducts = q
-    ? products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
-      )
-    : [];
-
-  const matchedBuyers =
-    q && isAdmin
-      ? buyers.filter(
-          (b) =>
-            b.company.toLowerCase().includes(q) ||
-            b.contact.toLowerCase().includes(q)
-        )
-      : [];
-
-  const hasSearchResults =
-    matchedOrders.length > 0 ||
-    matchedProducts.length > 0 ||
-    matchedBuyers.length > 0;
-
-  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -155,92 +106,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
         </button>
 
         {/* Global Search (Desktop) */}
-        <div ref={searchRef} className="relative hidden md:block w-[220px] lg:w-[270px]">
-          <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setShowSearchResults(Boolean(e.target.value.trim()));
-            }}
-            onFocus={() => setShowSearchResults(Boolean(searchQuery.trim()))}
-            placeholder="Search order ID, product..."
-            className="w-full bg-offwhite border border-hairline rounded pl-9 pr-3 py-1.5 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:border-forest focus:bg-white transition-colors"
-          />
-
-          {/* Search Dropdown */}
-          {showSearchResults && (
-            <div className="absolute right-0 mt-1.5 w-[320px] max-w-[calc(100vw-32px)] bg-white border border-hairline rounded shadow-lg z-40 max-h-[320px] overflow-y-auto divide-y divide-hairline">
-              {!hasSearchResults ? (
-                <p className="p-4 text-[13px] text-ink-secondary text-center">
-                  No matching records found.
-                </p>
-              ) : (
-                <>
-                  {matchedOrders.length > 0 && (
-                    <div className="p-2">
-                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        Orders
-                      </p>
-                      {matchedOrders.slice(0, 3).map((o) => (
-                        <Link
-                          key={o.id}
-                          href={isAdmin ? `/admin/orders/${o.id}` : `/portal/orders/${o.id}`}
-                          onClick={() => setShowSearchResults(false)}
-                          className="flex items-center justify-between p-2 rounded hover:bg-offwhite text-[13px]"
-                        >
-                          <span className="font-medium text-forest">{o.id}</span>
-                          <span className="text-ink-secondary text-[12px] truncate max-w-[150px]">
-                            {o.product}
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-
-                  {matchedProducts.length > 0 && (
-                    <div className="p-2">
-                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        Products
-                      </p>
-                      {matchedProducts.slice(0, 3).map((p) => (
-                        <Link
-                          key={p.id}
-                          href={isAdmin ? `/admin/products` : `/portal/catalog/${p.id}`}
-                          onClick={() => setShowSearchResults(false)}
-                          className="flex items-center gap-2.5 p-2 rounded hover:bg-offwhite text-[13px]"
-                        >
-                          <Package className="w-3.5 h-3.5 text-forest shrink-0" />
-                          <span className="font-medium text-ink truncate">{p.name}</span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-
-                  {matchedBuyers.length > 0 && (
-                    <div className="p-2">
-                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        Buyers
-                      </p>
-                      {matchedBuyers.slice(0, 3).map((b) => (
-                        <Link
-                          key={b.id}
-                          href={`/admin/buyers/${b.id}`}
-                          onClick={() => setShowSearchResults(false)}
-                          className="flex items-center gap-2.5 p-2 rounded hover:bg-offwhite text-[13px]"
-                        >
-                          <Users className="w-3.5 h-3.5 text-forest shrink-0" />
-                          <span className="font-medium text-ink truncate">{b.company}</span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </div>
+        <DesktopPortalSearch />
 
         {/* Buyer Cart */}
         {!isAdmin && (
@@ -378,7 +244,11 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
                 onClick={handleLogout}
                 className="w-full flex items-center gap-2 text-left px-4 py-2 text-red-700 hover:bg-offwhite disabled:opacity-50 transition-opacity"
               >
-                {loggingOut ? <Loader2 className="w-4 h-4 animate-spin text-red-700" /> : <LogOut className="w-4 h-4" />}
+                {loggingOut ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-red-700" />
+                ) : (
+                  <LogOut className="w-4 h-4" />
+                )}
                 <span>{loggingOut ? 'Signing out...' : 'Sign Out'}</span>
               </button>
             </div>
@@ -388,114 +258,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
 
       {/* Mobile Expandable Search Bar */}
       {mobileSearchOpen && (
-        <div className="md:hidden absolute top-[64px] inset-x-0 bg-white border-b border-hairline p-3 shadow-md z-30">
-          <div className="relative">
-            <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setShowSearchResults(Boolean(e.target.value.trim()));
-              }}
-              placeholder="Search orders, products, buyers..."
-              className="w-full bg-offwhite border border-hairline rounded pl-9 pr-9 py-2 text-[13px] text-ink focus:outline-none focus:border-forest"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setMobileSearchOpen(false);
-                setShowSearchResults(false);
-                setSearchQuery('');
-              }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-secondary hover:text-ink"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Search Dropdown for Mobile */}
-          {showSearchResults && (
-            <div className="mt-2 bg-white border border-hairline rounded shadow-lg max-h-[260px] overflow-y-auto divide-y divide-hairline">
-              {!hasSearchResults ? (
-                <p className="p-4 text-[13px] text-ink-secondary text-center">
-                  No matching records found.
-                </p>
-              ) : (
-                <>
-                  {matchedOrders.length > 0 && (
-                    <div className="p-2">
-                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        Orders
-                      </p>
-                      {matchedOrders.slice(0, 3).map((o) => (
-                        <Link
-                          key={o.id}
-                          href={isAdmin ? `/admin/orders/${o.id}` : `/portal/orders/${o.id}`}
-                          onClick={() => {
-                            setShowSearchResults(false);
-                            setMobileSearchOpen(false);
-                          }}
-                          className="flex items-center justify-between p-2 rounded hover:bg-offwhite text-[13px]"
-                        >
-                          <span className="font-medium text-forest">{o.id}</span>
-                          <span className="text-ink-secondary text-[12px] truncate max-w-[150px]">
-                            {o.product}
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-
-                  {matchedProducts.length > 0 && (
-                    <div className="p-2">
-                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        Products
-                      </p>
-                      {matchedProducts.slice(0, 3).map((p) => (
-                        <Link
-                          key={p.id}
-                          href={isAdmin ? `/admin/products` : `/portal/catalog/${p.id}`}
-                          onClick={() => {
-                            setShowSearchResults(false);
-                            setMobileSearchOpen(false);
-                          }}
-                          className="flex items-center gap-2.5 p-2 rounded hover:bg-offwhite text-[13px]"
-                        >
-                          <Package className="w-3.5 h-3.5 text-forest shrink-0" />
-                          <span className="font-medium text-ink truncate">{p.name}</span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-
-                  {matchedBuyers.length > 0 && (
-                    <div className="p-2">
-                      <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        Buyers
-                      </p>
-                      {matchedBuyers.slice(0, 3).map((b) => (
-                        <Link
-                          key={b.id}
-                          href={`/admin/buyers/${b.id}`}
-                          onClick={() => {
-                            setShowSearchResults(false);
-                            setMobileSearchOpen(false);
-                          }}
-                          className="flex items-center gap-2.5 p-2 rounded hover:bg-offwhite text-[13px]"
-                        >
-                          <Users className="w-3.5 h-3.5 text-forest shrink-0" />
-                          <span className="font-medium text-ink truncate">{b.company}</span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </div>
+        <MobilePortalSearch onClose={() => setMobileSearchOpen(false)} />
       )}
     </header>
   );

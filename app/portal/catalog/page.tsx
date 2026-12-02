@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
@@ -11,15 +12,15 @@ import { cn } from '@/lib/utils';
 import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import { Filter, Search, X, Check, Eye, Package } from 'lucide-react';
 
-export default function BuyerCatalogPage() {
+function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
   const { products, addToCartWithQty, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   useEffect(() => {
     syncFromBackend().catch(() => {});
-  }, []);
+  }, [syncFromBackend]);
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQuery);
   const [category, setCategory] = useState('ALL');
   const [availability, setAvailability] = useState('ALL');
   const [packaging, setPackaging] = useState('ALL');
@@ -491,5 +492,19 @@ export default function BuyerCatalogPage() {
         }}
       />
     </div>
+  );
+}
+
+function BuyerCatalogWithParams() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  return <BuyerCatalogContent key={initialQuery} initialQuery={initialQuery} />;
+}
+
+export default function BuyerCatalogPage() {
+  return (
+    <Suspense fallback={null}>
+      <BuyerCatalogWithParams />
+    </Suspense>
   );
 }

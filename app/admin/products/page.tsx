@@ -1,25 +1,60 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { resolveImageUrl } from '@/lib/transformers';
 import { Product } from '@/types';
-import { Plus, Edit, Package, RefreshCw, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
+import {
+  Plus,
+  Edit,
+  Package,
+  RefreshCw,
+  Trash2,
+  AlertTriangle,
+  Loader2,
+  Search,
+  X,
+} from 'lucide-react';
 
-export default function AdminProductsPage() {
+function AdminProductsContent({ initialQuery }: { initialQuery: string }) {
   const { products, syncFromBackend, deleteProduct } = usePlatformStore();
   const { showToast } = useToast();
   const [syncing, setSyncing] = useState(false);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [search, setSearch] = useState(initialQuery);
+  const [availabilityFilter, setAvailabilityFilter] = useState('ALL');
+  const [publishFilter, setPublishFilter] = useState<'ALL' | 'published' | 'draft'>('ALL');
 
   useEffect(() => {
     syncFromBackend().catch(() => {});
   }, [syncFromBackend]);
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      const matchAvail = availabilityFilter === 'ALL' || p.availability === availabilityFilter;
+      const matchPub =
+        publishFilter === 'ALL' ||
+        (publishFilter === 'published' ? p.publishedBuyer : !p.publishedBuyer);
+      const matchSearch =
+        !q ||
+        [p.name, p.category, p.packaging, p.processingType, p.moq, p.availability]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      return matchAvail && matchPub && matchSearch;
+    });
+  }, [products, search, availabilityFilter, publishFilter]);
+
+  const hasActiveFilters =
+    Boolean(search.trim()) || availabilityFilter !== 'ALL' || publishFilter !== 'ALL';
 
   const handleRefresh = async () => {
     setSyncing(true);
@@ -37,8 +72,9 @@ export default function AdminProductsPage() {
       await deleteProduct(productToDelete.id);
       showToast(`Product "${productToDelete.name}" has been removed from catalog.`);
       setProductToDelete(null);
-    } catch (err: any) {
-      showToast(err.message || 'Failed to delete product', 'error');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete product';
+      showToast(msg, 'error');
     } finally {
       setDeleting(false);
     }
@@ -76,6 +112,67 @@ export default function AdminProductsPage() {
         </div>
       </div>
 
+      {/* Search & Filters */}
+      {products.length > 0 && (
+        <div className="bg-white border border-hairline rounded p-4 flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by product name, category, or packaging..."
+              className="input-field pl-9 pr-8 w-full"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-ink-secondary hover:text-ink"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <select
+            value={availabilityFilter}
+            onChange={(e) => setAvailabilityFilter(e.target.value)}
+            className="input-field sm:w-[175px]"
+          >
+            <option value="ALL">All Availability</option>
+            <option value="In Stock">In Stock</option>
+            <option value="Seasonal">Seasonal</option>
+            <option value="Out of Stock">Out of Stock</option>
+          </select>
+
+          <select
+            value={publishFilter}
+            onChange={(e) => setPublishFilter(e.target.value as 'ALL' | 'published' | 'draft')}
+            className="input-field sm:w-[165px]"
+          >
+            <option value="ALL">All Portal Status</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+          </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setAvailabilityFilter('ALL');
+                setPublishFilter('ALL');
+              }}
+              className="text-[12.5px] font-medium text-forest hover:underline px-2 py-1"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="bg-white border border-hairline rounded overflow-hidden">
         {products.length === 0 ? (
           <div className="p-12 text-center">
@@ -96,6 +193,14 @@ export default function AdminProductsPage() {
               <span>Add Produce SKU</span>
             </Link>
           </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="p-12 text-center">
+            <Search className="w-8 h-8 text-ink-secondary/40 mx-auto mb-2" />
+            <p className="font-semibold text-ink text-[15px]">No products match your filters</p>
+            <p className="text-[13px] text-ink-secondary mt-1">
+              Try adjusting your search query or availability filter.
+            </p>
+          </div>
         ) : (
           <>
             {/* Desktop Table View (Hidden on mobile) */}
@@ -113,7 +218,7 @@ export default function AdminProductsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline">
-                  {products.map((p) => {
+                  {filteredProducts.map((p) => {
                     const resolvedImg = resolveImageUrl(p.image);
                     return (
                       <tr key={p.id} className="hover:bg-offwhite/50 transition-colors">
@@ -169,7 +274,7 @@ export default function AdminProductsPage() {
 
             {/* Mobile Card List View (Visible on mobile screens) */}
             <div className="md:hidden divide-y divide-hairline">
-              {products.map((p) => {
+              {filteredProducts.map((p) => {
                 const resolvedImg = resolveImageUrl(p.image);
                 return (
                   <div key={p.id} className="p-4 space-y-3">
@@ -285,5 +390,19 @@ export default function AdminProductsPage() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+function AdminProductsWithParams() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  return <AdminProductsContent key={initialQuery} initialQuery={initialQuery} />;
+}
+
+export default function AdminProductsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminProductsWithParams />
+    </Suspense>
   );
 }

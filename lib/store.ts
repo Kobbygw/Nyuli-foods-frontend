@@ -145,7 +145,14 @@ export const usePlatformStore = create<PlatformStore>()(
       loginAs: () => {
         // Disabled: live authentication required via FastAPI backend
       },
-      logout: () => set({ user: emptyUser, cart: [] }),
+      logout: () =>
+        set({
+          user: emptyUser,
+          cart: [],
+          orders: [],
+          buyers: [],
+          documents: [],
+        }),
 
       // Sidebar UI State
       sidebarCollapsed: false,
@@ -776,19 +783,39 @@ export const usePlatformStore = create<PlatformStore>()(
       // Live Backend Synchronization
       syncFromBackend: async () => {
         try {
-          const [backendProducts, backendOrders, backendBuyers, backendDocs, backendMethods, backendContent] =
-            await Promise.allSettled([
-              api.products.list(),
-              api.orders.list(),
-              api.buyers.list(),
-              api.documents.list(),
-              api.deliveryMethods.list(),
-              api.content.getAll(),
-            ]);
+          const hasAuthToken =
+            typeof window !== 'undefined' &&
+            Boolean(
+              localStorage.getItem('nyuli_access_token') ||
+                document.cookie.split('; ').find((row) => row.startsWith('nyuli_access_token='))
+            );
+
+          const [backendProducts, backendMethods, backendContent] = await Promise.allSettled([
+            api.products.list(),
+            api.deliveryMethods.list(),
+            api.content.getAll(),
+          ]);
 
           if (backendProducts.status === 'fulfilled' && Array.isArray(backendProducts.value)) {
             set({ products: backendProducts.value });
           }
+          if (backendMethods.status === 'fulfilled' && Array.isArray(backendMethods.value)) {
+            set({ deliveryMethods: backendMethods.value });
+          }
+          if (backendContent.status === 'fulfilled' && backendContent.value) {
+            set({ siteContent: backendContent.value });
+          }
+
+          if (!hasAuthToken) {
+            return;
+          }
+
+          const [backendOrders, backendBuyers, backendDocs] = await Promise.allSettled([
+            api.orders.list(),
+            api.buyers.list(),
+            api.documents.list(),
+          ]);
+
           if (backendOrders.status === 'fulfilled' && Array.isArray(backendOrders.value)) {
             set({ orders: backendOrders.value });
           }
@@ -798,13 +825,7 @@ export const usePlatformStore = create<PlatformStore>()(
           if (backendDocs.status === 'fulfilled' && Array.isArray(backendDocs.value)) {
             set({ documents: backendDocs.value });
           }
-          if (backendMethods.status === 'fulfilled' && Array.isArray(backendMethods.value)) {
-            set({ deliveryMethods: backendMethods.value });
-          }
-          if (backendContent.status === 'fulfilled' && backendContent.value) {
-            set({ siteContent: backendContent.value });
-          }
-        } catch (e) {
+        } catch {
           // Gracefully continue with local store if backend is not reachable
         }
       },

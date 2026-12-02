@@ -86,6 +86,9 @@ export function clearLocalAuthState() {
       if (parsed?.state) {
         parsed.state.user = emptyUser;
         parsed.state.cart = [];
+        parsed.state.orders = [];
+        parsed.state.buyers = [];
+        parsed.state.documents = [];
         localStorage.setItem('nyuli-platform-storage', JSON.stringify(parsed));
       }
     }

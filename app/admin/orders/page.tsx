@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -37,7 +37,7 @@ import { cn } from '@/lib/utils';
 import { GHANA_REGIONS, GHANA_MAJOR_CITIES, DOMESTIC_DELIVERY_METHODS } from '@/lib/constants';
 import { MarketType } from '@/types';
 
-export default function AdminOrdersPage() {
+function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
   const router = useRouter();
   const { orders, buyers, products, deliveryMethods, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
@@ -46,8 +46,12 @@ export default function AdminOrdersPage() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    setSyncing(true);
-    syncFromBackend().finally(() => setSyncing(false));
+    Promise.resolve()
+      .then(() => {
+        setSyncing(true);
+        return syncFromBackend();
+      })
+      .finally(() => setSyncing(false));
   }, [syncFromBackend]);
 
   const handleManualSync = async () => {
@@ -64,7 +68,7 @@ export default function AdminOrdersPage() {
 
   const [activeTab, setActiveTab] = useState('ALL');
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'domestic' | 'international'>('ALL');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQuery);
   const [payFilter, setPayFilter] = useState('ALL');
   const [portFilter, setPortFilter] = useState('ALL');
 
@@ -912,5 +916,19 @@ export default function AdminOrdersPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+function AdminOrdersWithParams() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  return <AdminOrdersContent key={initialQuery} initialQuery={initialQuery} />;
+}
+
+export default function AdminOrdersPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminOrdersWithParams />
+    </Suspense>
   );
 }
