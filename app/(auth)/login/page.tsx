@@ -1,16 +1,21 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
+import { clearLocalAuthState, hasValidClientSession } from '@/lib/auth';
 import { User, UserRole } from '@/types';
 import { ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Clock } from 'lucide-react';
 
-export default function LoginPage() {
+function LoginFormContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const sessionExpiredNotice = searchParams.get('reason') === 'session_expired';
+  const redirectTarget = searchParams.get('redirect') || '';
+
   const { user, setUser } = usePlatformStore();
   const { showToast } = useToast();
 
@@ -18,15 +23,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [isRedirecting, setIsRedirecting] = useState(false);
   const [authError, setAuthError] = useState<{ message: string; isPending?: boolean } | null>(null);
 
-  // If user is already authenticated in client store, redirect automatically to their dashboard
+  // Only auto-redirect if a valid, non-expired JWT exists; purge stale cached users cleanly
   useEffect(() => {
     if (user?.id && user?.email) {
-      setIsRedirecting(true);
-      const target = user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
-      router.replace(target);
+      if (hasValidClientSession()) {
+        const target = user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
+        router.replace(target);
+      } else {
+        clearLocalAuthState();
+      }
     }
   }, [user, router]);
 
@@ -36,9 +43,8 @@ export default function LoginPage() {
     setAuthError(null);
 
     try {
-      // 1. Live authentication with FastAPI backend
       const data = await api.auth.login({ email: email.trim(), password: password.trim() });
-      
+
       const initials = data.user.name
         ? data.user.name
             .split(' ')
@@ -67,15 +73,25 @@ export default function LoginPage() {
       setUser(userObj);
       document.cookie = `nyuli_session=${userObj.role}; path=/; max-age=86400; SameSite=Lax`;
       showToast(`Signed in successfully as ${userObj.name}`);
-      
-      if (userObj.role === 'admin') {
+
+      // Honor safe redirect parameter (respecting RBAC boundaries)
+      const isSafeRedirect =
+        redirectTarget.startsWith('/') &&
+        !redirectTarget.startsWith('//') &&
+        !(userObj.role === 'buyer' && redirectTarget.startsWith('/admin'));
+
+      if (isSafeRedirect) {
+        router.push(redirectTarget);
+      } else if (userObj.role === 'admin') {
         router.push('/admin/dashboard');
       } else {
         router.push('/portal/dashboard');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       const message =
-        err?.message || 'Authentication failed. Please verify your email and password.';
+        err instanceof Error
+          ? err.message
+          : 'Authentication failed. Please verify your email and password.';
       const isPending =
         message.toLowerCase().includes('pending admin approval') ||
         message.toLowerCase().includes('pending');
@@ -85,17 +101,6 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
-
-  if (isRedirecting) {
-    return (
-      <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
-        <Loader2 className="w-6 h-6 animate-spin text-forest" />
-        <p className="text-[13.5px] text-ink-secondary">
-          Active session detected. Redirecting to your dashboard...
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -107,6 +112,19 @@ export default function LoginPage() {
           Sign in to access your NYULI Foods portal.
         </p>
       </div>
+
+      {sessionExpiredNotice && !authError && (
+        <div className="mb-5 p-4 rounded text-[13px] border bg-gold-soft/70 border-gold/40 text-[#7A5908] flex items-start gap-3">
+          <Clock className="w-4 h-4 text-[#7A5908] shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <p className="font-semibold text-[13.5px] text-ink">Your session has expired</p>
+            <p className="leading-relaxed text-[12.5px] text-ink-secondary">
+              For your account security, please sign in again to continue
+              {redirectTarget ? ' where you left off.' : '.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {authError && (
         <div
@@ -151,6 +169,7 @@ export default function LoginPage() {
             onChange={(e) => setEmail(e.target.value)}
             className="input-field"
             placeholder="name@company.com"
+            autoComplete="email"
           />
         </div>
 
@@ -165,11 +184,12 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="input-field pr-16"
+              autoComplete="current-password"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-ink-secondary hover:text-forest flex items-center gap-1"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-ink-secondary hover:text-forest flex items-center gap-1 cursor-pointer"
             >
               {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               <span>{showPassword ? 'Hide' : 'Show'}</span>
@@ -193,7 +213,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-forest hover:bg-forest-dark text-white font-medium text-[14.5px] py-2.5 rounded transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+          className="w-full bg-forest hover:bg-forest-dark text-white font-medium text-[14.5px] py-2.5 rounded transition-colors disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
         >
           {loading && <Loader2 className="w-4 h-4 animate-spin" />}
           <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
@@ -201,15 +221,30 @@ export default function LoginPage() {
       </form>
 
       <div className="mt-8 pt-6 border-t border-hairline flex items-center justify-between text-[13px]">
-        <span className="text-ink-secondary">New international trade partner?</span>
+        <span className="text-ink-secondary">New commercial buyer?</span>
         <Link
           href="/register"
           className="text-forest font-medium hover:underline inline-flex items-center gap-1"
         >
-          <span>Apply for an Account</span>
+          <span>Create Buyer Account</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
+          <Loader2 className="w-6 h-6 animate-spin text-forest" />
+          <p className="text-[13.5px] text-ink-secondary">Loading sign in...</p>
+        </div>
+      }
+    >
+      <LoginFormContent />
+    </Suspense>
   );
 }

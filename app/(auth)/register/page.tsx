@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
-import { ArrowLeft, Loader2, AlertCircle, CheckCircle2, MapPin, Globe, Sparkles } from 'lucide-react';
+import { clearLocalAuthState, hasValidClientSession } from '@/lib/auth';
+import { ArrowLeft, Loader2, AlertCircle, MapPin, Globe, Sparkles } from 'lucide-react';
 import { GHANA_REGIONS, GHANA_MAJOR_CITIES } from '@/lib/constants';
 import { User, UserRole, MarketType } from '@/types';
 
@@ -35,14 +36,16 @@ export default function RegisterPage() {
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isRedirecting, setIsRedirecting] = useState(false);
 
-  // If already authenticated, redirect to active dashboard
+  // Only redirect if a valid, non-expired JWT exists; purge stale cached users cleanly
   useEffect(() => {
     if (user?.id && user?.email) {
-      setIsRedirecting(true);
-      const target = user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
-      router.replace(target);
+      if (hasValidClientSession()) {
+        const target = user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
+        router.replace(target);
+      } else {
+        clearLocalAuthState();
+      }
     }
   }, [user, router]);
 
@@ -155,25 +158,17 @@ export default function RegisterPage() {
         showToast('Application successfully submitted to NYULI Export Operations desk.');
         router.push('/pending-approval');
       }
-    } catch (err: any) {
-      const errorMsg = err.message || 'Registration failed. Please verify your details.';
+    } catch (err: unknown) {
+      const errorMsg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Registration failed. Please verify your details.';
       setErrorMessage(errorMsg);
       showToast(errorMsg, 'error');
     } finally {
       setLoading(false);
     }
   };
-
-  if (isRedirecting) {
-    return (
-      <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
-        <Loader2 className="w-6 h-6 animate-spin text-forest" />
-        <p className="text-[13.5px] text-ink-secondary">
-          Active session detected. Redirecting to your dashboard...
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div>

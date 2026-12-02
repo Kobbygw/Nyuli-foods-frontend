@@ -5,6 +5,7 @@ import { Sidebar } from '@/components/shell/Sidebar';
 import { Topbar } from '@/components/shell/Topbar';
 import { MobileDrawer } from '@/components/shell/MobileDrawer';
 import { ToastProvider } from '@/components/ui/Toast';
+import { SessionGuard } from '@/components/ui/SessionGuard';
 import { usePathname } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -55,6 +56,7 @@ export default function AdminPortalLayout({
 
   return (
     <ToastProvider>
+      <SessionGuard />
       <div className="min-h-screen flex bg-offwhite text-ink w-full max-w-full overflow-x-clip">
         <Sidebar />
         <MobileDrawer

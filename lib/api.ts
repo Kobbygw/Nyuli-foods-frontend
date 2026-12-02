@@ -4,6 +4,7 @@
  */
 
 import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo } from '@/types';
+import { emitSessionExpired } from './auth';
 import {
   transformProduct,
   toBackendProduct,
@@ -71,6 +72,20 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
     } catch {
       // Fallback to generic statusText
     }
+
+    // Trigger clean Session Expired modal when an authenticated portal request gets 401
+    if (
+      response.status === 401 &&
+      typeof window !== 'undefined' &&
+      !endpoint.startsWith('/auth/login') &&
+      !endpoint.startsWith('/auth/register')
+    ) {
+      const currentPath = window.location.pathname || '';
+      if (currentPath.startsWith('/admin') || currentPath.startsWith('/portal')) {
+        emitSessionExpired(errorDetail);
+      }
+    }
+
     throw new Error(errorDetail);
   }
 
@@ -367,6 +382,9 @@ export const api = {
           }
         } catch {
           // ignore
+        }
+        if (response.status === 401 && typeof window !== 'undefined') {
+          emitSessionExpired(detail);
         }
         throw new Error(detail);
       }

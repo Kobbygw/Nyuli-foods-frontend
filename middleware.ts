@@ -25,6 +25,7 @@ export function middleware(request: NextRequest) {
   const devSession = request.cookies.get('nyuli_session')?.value;
 
   let isAuthenticated = false;
+  let hadExpiredToken = false;
   let userRole: string | null = null;
 
   if (token) {
@@ -34,7 +35,11 @@ export function middleware(request: NextRequest) {
       if (!isExpired) {
         isAuthenticated = true;
         userRole = payload.role || devSession || 'buyer';
+      } else {
+        hadExpiredToken = true;
       }
+    } else {
+      hadExpiredToken = true;
     }
   }
 
@@ -43,7 +48,9 @@ export function middleware(request: NextRequest) {
     if (isAuthenticated) {
       const redirectParam = request.nextUrl.searchParams.get('redirect');
       if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
-        return NextResponse.redirect(new URL(redirectParam, request.url));
+        if (!(userRole === 'buyer' && redirectParam.startsWith('/admin'))) {
+          return NextResponse.redirect(new URL(redirectParam, request.url));
+        }
       }
       const destination = userRole === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
       return NextResponse.redirect(new URL(destination, request.url));
@@ -55,7 +62,15 @@ export function middleware(request: NextRequest) {
     if (!isAuthenticated) {
       const loginUrl = new URL('/login', request.url);
       loginUrl.searchParams.set('redirect', pathname);
-      return NextResponse.redirect(loginUrl);
+      if (hadExpiredToken) {
+        loginUrl.searchParams.set('reason', 'session_expired');
+      }
+      const res = NextResponse.redirect(loginUrl);
+      if (hadExpiredToken) {
+        res.cookies.delete('nyuli_access_token');
+        res.cookies.delete('nyuli_session');
+      }
+      return res;
     }
     if (userRole === 'buyer') {
       return NextResponse.redirect(new URL('/portal/dashboard', request.url));
@@ -67,7 +82,15 @@ export function middleware(request: NextRequest) {
     if (!isAuthenticated) {
       const loginUrl = new URL('/login', request.url);
       loginUrl.searchParams.set('redirect', pathname);
-      return NextResponse.redirect(loginUrl);
+      if (hadExpiredToken) {
+        loginUrl.searchParams.set('reason', 'session_expired');
+      }
+      const res = NextResponse.redirect(loginUrl);
+      if (hadExpiredToken) {
+        res.cookies.delete('nyuli_access_token');
+        res.cookies.delete('nyuli_session');
+      }
+      return res;
     }
   }
 
