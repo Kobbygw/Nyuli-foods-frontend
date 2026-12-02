@@ -4,12 +4,11 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
-import { api } from '@/lib/api';
 import { Badge } from '@/components/ui/Badge';
-import { useToast } from '@/components/ui/Toast';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { PublicFooter } from '@/components/public/PublicFooter';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
+import { QuoteRequestForm } from '@/components/public/QuoteRequestForm';
 import { Modal } from '@/components/ui/Modal';
 import { Product } from '@/types';
 import {
@@ -18,7 +17,6 @@ import {
   Truck,
   Leaf,
   Layers,
-  CheckCircle2,
   Phone,
   Mail,
   MapPin,
@@ -27,12 +25,9 @@ import {
   FileText,
   Anchor,
   Sparkles,
-  Send,
-  Loader2,
   Package,
   Calendar,
 } from 'lucide-react';
-import { INCOTERMS } from '@/lib/constants';
 import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import {
   DEFAULT_HERO_CONTENT,
@@ -55,7 +50,6 @@ const HERO_IMAGES = [
 export default function HomePage() {
   const router = useRouter();
   const { products, siteContent, syncFromBackend } = usePlatformStore();
-  const { showToast } = useToast();
 
   const [activeHeroImg, setActiveHeroImg] = useState(0);
 
@@ -80,28 +74,9 @@ export default function HomePage() {
   const contactInfo = siteContent.contact_info?.content_data || DEFAULT_CONTACT_INFO;
 
   const [loadingProducts, setLoadingProducts] = useState(true);
-  const [inquiryProduct, setInquiryProduct] = useState('');
-  const [inquiryName, setInquiryName] = useState('');
-  const [inquiryEmail, setInquiryEmail] = useState('');
-  const [inquiryCompany, setInquiryCompany] = useState('');
-  const [inquiryCountry, setInquiryCountry] = useState('');
-  const [inquiryQty, setInquiryQty] = useState('500');
-  const [inquiryUnit, setInquiryUnit] = useState('Cartons (10kg)');
-  const [inquiryIncoterm, setInquiryIncoterm] = useState<string>(INCOTERMS[0]);
-  const [inquiryMessage, setInquiryMessage] = useState('');
-  const [inquirySuccess, setInquirySuccess] = useState(false);
-  const [submittingInquiry, setSubmittingInquiry] = useState(false);
   const [selectedProduce, setSelectedProduce] = useState<Product | null>(null);
-
-  // Quote Request Modal State (when triggered from ProduceDetailModal)
   const [quoteModalProduct, setQuoteModalProduct] = useState<string | null>(null);
-  const [quoteName, setQuoteName] = useState('');
-  const [quoteEmail, setQuoteEmail] = useState('');
-  const [quoteCompany, setQuoteCompany] = useState('');
-  const [quoteQty, setQuoteQty] = useState('500');
-  const [quoteIncoterm, setQuoteIncoterm] = useState<string>(INCOTERMS[0]);
-  const [quoteNotes, setQuoteNotes] = useState('');
-  const [submittingQuote, setSubmittingQuote] = useState(false);
+  const [inquiryProduct, setInquiryProduct] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let isMounted = true;
@@ -118,73 +93,9 @@ export default function HomePage() {
   const publicProducts = products.filter((p) => p.publishedPublic);
   const featuredProducts = publicProducts.slice(0, 4);
 
-  // Initialize selected inquiry product once real catalog items load
-  useEffect(() => {
-    if (!inquiryProduct && publicProducts.length > 0) {
-      setInquiryProduct(publicProducts[0].name);
-    }
-  }, [publicProducts, inquiryProduct]);
-
   const handleInquireProduct = (productName: string) => {
     setSelectedProduce(null);
     setQuoteModalProduct(productName);
-  };
-
-  const handleSubmitQuoteModal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quoteModalProduct) return;
-    setSubmittingQuote(true);
-    try {
-      await api.inquiries.create({
-        name: quoteName.trim(),
-        email: quoteEmail.trim(),
-        company: quoteCompany.trim(),
-        country: 'Export Destination',
-        product: quoteModalProduct,
-        quantity: quoteQty.trim() || '500',
-        unit: 'Cartons (10kg)',
-        incoterm: quoteIncoterm,
-        message: quoteNotes.trim(),
-      });
-      showToast(
-        `Quotation request for ${quoteQty} Cartons of ${quoteModalProduct} submitted. Our trade desk will contact ${quoteEmail} within 24 hours.`
-      );
-      setQuoteModalProduct(null);
-      setQuoteName('');
-      setQuoteEmail('');
-      setQuoteCompany('');
-      setQuoteNotes('');
-    } catch (err: any) {
-      console.error('Quote modal error:', err);
-      showToast(err.message || 'Unable to submit quotation request.', 'error');
-    } finally {
-      setSubmittingQuote(false);
-    }
-  };
-
-  const handleInquirySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmittingInquiry(true);
-    try {
-      await api.inquiries.create({
-        name: inquiryName.trim(),
-        email: inquiryEmail.trim(),
-        company: inquiryCompany.trim(),
-        country: inquiryCountry.trim(),
-        product: inquiryProduct || (publicProducts[0]?.name ?? 'Custom Agricultural Specification'),
-        quantity: inquiryQty.trim() || '500',
-        unit: inquiryUnit,
-        incoterm: inquiryIncoterm,
-        message: inquiryMessage.trim(),
-      });
-      setInquirySuccess(true);
-      showToast('Your export inquiry has been received. Our trade desk will respond within 24 hours.');
-    } catch (err: any) {
-      console.error('Inquiry submission error:', err);
-      showToast(err.message || 'Unable to submit export inquiry. Please try again.', 'error');
-    } finally {
-      setSubmittingInquiry(false);
-    }
   };
 
   return (
@@ -863,7 +774,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* G. B2B Export Inquiry Form */}
+        {/* G. B2B Wholesale & Export Quotation Form */}
         <section id="export-inquiry" className="py-20 lg:py-24 bg-white">
           <div className="max-w-[1240px] mx-auto px-5 sm:px-8 lg:px-10">
             <div className="max-w-[760px] mx-auto">
@@ -872,189 +783,19 @@ export default function HomePage() {
                   Trade Desk Inquiries
                 </p>
                 <h2 className="font-heading font-semibold text-[30px] sm:text-[36px] text-ink mb-2">
-                  Request an Export Quotation
+                  Request a Wholesale or Export Quotation
                 </h2>
                 <p className="text-[15px] text-ink-muted">
-                  Connect with our Accra export operations team to discuss container specifications, proforma pricing, and delivery schedules.
+                  Connect with our Ghana operations team for domestic wholesale pricing, export freight specifications, and delivery schedules.
                 </p>
               </div>
 
-              {inquirySuccess ? (
-                <div className="bg-offwhite border border-hairline rounded p-8 text-center space-y-4 reveal-scale">
-                  <div className="w-12 h-12 rounded-full bg-sage text-forest mx-auto flex items-center justify-center">
-                    <CheckCircle2 className="w-6 h-6 stroke-[2.5]" />
-                  </div>
-                  <h3 className="font-heading font-semibold text-[22px] text-ink">
-                    Inquiry Successfully Received
-                  </h3>
-                  <p className="text-[14px] text-ink-muted max-w-[500px] mx-auto leading-relaxed">
-                    Thank you, <strong className="text-ink">{inquiryName}</strong>. A trade desk representative will review your request for{' '}
-                    <strong className="text-ink">
-                      {inquiryQty} {inquiryUnit} of {inquiryProduct}
-                    </strong>{' '}
-                    and respond to <strong className="text-forest">{inquiryEmail}</strong> with formal proforma terms.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInquirySuccess(false);
-                      setInquiryName('');
-                      setInquiryEmail('');
-                      setInquiryCompany('');
-                      setInquiryMessage('');
-                    }}
-                    className="inline-block border border-hairline hover:border-forest text-[13px] font-medium px-5 py-2.5 rounded transition-colors"
-                  >
-                    Submit Another Inquiry
-                  </button>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleInquirySubmit}
-                  className="bg-offwhite border border-hairline rounded p-6 sm:p-8 space-y-4 reveal-scale"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[12.5px] font-medium text-ink mb-1">
-                        Full Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Your full name"
-                        value={inquiryName}
-                        onChange={(e) => setInquiryName(e.target.value)}
-                        className="input-field"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12.5px] font-medium text-ink mb-1">
-                        Business Email *
-                      </label>
-                      <input
-                        type="email"
-                        required
-                        placeholder="name@company.com"
-                        value={inquiryEmail}
-                        onChange={(e) => setInquiryEmail(e.target.value)}
-                        className="input-field"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[12.5px] font-medium text-ink mb-1">
-                        Company Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. Atlantic Food Imports"
-                        value={inquiryCompany}
-                        onChange={(e) => setInquiryCompany(e.target.value)}
-                        className="input-field"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12.5px] font-medium text-ink mb-1">
-                        Country / Discharge Port *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. Rotterdam, Netherlands"
-                        value={inquiryCountry}
-                        onChange={(e) => setInquiryCountry(e.target.value)}
-                        className="input-field"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-[12.5px] font-medium text-ink mb-1">
-                        Product of Interest *
-                      </label>
-                      <select
-                        value={inquiryProduct || (publicProducts[0]?.name ?? 'Custom Agricultural Specification')}
-                        onChange={(e) => setInquiryProduct(e.target.value)}
-                        className="input-field"
-                      >
-                        {publicProducts.map((p) => (
-                          <option key={p.id} value={p.name}>
-                            {p.name}
-                          </option>
-                        ))}
-                        <option value="Custom Agricultural Specification">
-                          Custom Agricultural Specification / Other Commodities
-                        </option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[12.5px] font-medium text-ink mb-1">
-                        Estimated Volume
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. 500"
-                        value={inquiryQty}
-                        onChange={(e) => setInquiryQty(e.target.value)}
-                        className="input-field"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[12.5px] font-medium text-ink mb-1">
-                        Incoterm Preference
-                      </label>
-                      <select
-                        value={inquiryIncoterm}
-                        onChange={(e) => setInquiryIncoterm(e.target.value)}
-                        className="input-field"
-                      >
-                        {INCOTERMS.map((term) => (
-                          <option key={term} value={term}>
-                            {term}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[12.5px] font-medium text-ink mb-1">
-                      Commercial &amp; Packaging Notes
-                    </label>
-                    <textarea
-                      rows={3}
-                      placeholder="Specify required packaging geometry, target shipment timing, or private label labeling requirements..."
-                      value={inquiryMessage}
-                      onChange={(e) => setInquiryMessage(e.target.value)}
-                      className="input-field"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={submittingInquiry}
-                    className="w-full bg-forest hover:bg-forest-dark text-white font-medium py-3 rounded text-[14px] transition-colors shadow-xs inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] disabled:opacity-60"
-                  >
-                    {submittingInquiry ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Submitting to Export Desk...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4" />
-                        <span>Submit Export Inquiry</span>
-                      </>
-                    )}
-                  </button>
-                </form>
-              )}
+              <div className="bg-offwhite border border-hairline rounded p-6 sm:p-8 reveal-scale">
+                <QuoteRequestForm
+                  key={inquiryProduct || 'default'}
+                  defaultProductName={inquiryProduct}
+                />
+              </div>
             </div>
           </div>
         </section>
@@ -1073,113 +814,14 @@ export default function HomePage() {
           onClose={() => setQuoteModalProduct(null)}
           title={`Request Quotation: ${quoteModalProduct}`}
         >
-          <form onSubmit={handleSubmitQuoteModal} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[12px] font-medium text-ink mb-1">Your Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={quoteName}
-                  onChange={(e) => setQuoteName(e.target.value)}
-                  placeholder="Full name"
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-ink mb-1">Business Email *</label>
-                <input
-                  type="email"
-                  required
-                  value={quoteEmail}
-                  onChange={(e) => setQuoteEmail(e.target.value)}
-                  placeholder="name@company.com"
-                  className="input-field"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[12px] font-medium text-ink mb-1">Company *</label>
-                <input
-                  type="text"
-                  required
-                  value={quoteCompany}
-                  onChange={(e) => setQuoteCompany(e.target.value)}
-                  placeholder="e.g. Atlantic Food Imports"
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-ink mb-1">Incoterm Preference</label>
-                <select
-                  value={quoteIncoterm}
-                  onChange={(e) => setQuoteIncoterm(e.target.value)}
-                  className="input-field"
-                >
-                  {INCOTERMS.map((term) => (
-                    <option key={term} value={term}>
-                      {term}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-medium text-ink mb-1">
-                Estimated Volume (Cartons)
-              </label>
-              <input
-                type="text"
-                value={quoteQty}
-                onChange={(e) => setQuoteQty(e.target.value)}
-                placeholder="e.g. 500"
-                className="input-field"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-medium text-ink mb-1">
-                Discharge Port / Packaging Notes
-              </label>
-              <textarea
-                rows={2}
-                value={quoteNotes}
-                onChange={(e) => setQuoteNotes(e.target.value)}
-                placeholder="e.g. Discharge at Rotterdam, need 10kg master cartons with custom barcoding"
-                className="input-field"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-hairline mt-4">
-              <button
-                type="button"
-                onClick={() => setQuoteModalProduct(null)}
-                className="px-4 py-2.5 rounded border border-hairline text-ink hover:bg-offwhite text-[13px] font-medium transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submittingQuote}
-                className="bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-5 py-2.5 rounded transition-colors inline-flex items-center gap-2 shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-60"
-              >
-                {submittingQuote ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Submitting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Submit Quotation Request</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
+          {quoteModalProduct && (
+            <QuoteRequestForm
+              fixedProductName={quoteModalProduct}
+              compact
+              onCancel={() => setQuoteModalProduct(null)}
+              onDone={() => setQuoteModalProduct(null)}
+            />
+          )}
         </Modal>
       </main>
 

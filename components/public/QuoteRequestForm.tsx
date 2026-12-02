@@ -46,6 +46,8 @@ interface SubmittedSummary {
 export interface QuoteRequestFormProps {
   /** If provided, locks the quote to a specific product (used in product modals). */
   fixedProductName?: string;
+  /** Optional pre-selected product name (e.g. seasonal crop allocation inquiry). */
+  defaultProductName?: string;
   /** Compact spacing for modal dialogs. */
   compact?: boolean;
   /** Optional cancel button handler (shown in modals). */
@@ -56,6 +58,7 @@ export interface QuoteRequestFormProps {
 
 export function QuoteRequestForm({
   fixedProductName,
+  defaultProductName,
   compact = false,
   onCancel,
   onDone,
@@ -78,7 +81,7 @@ export function QuoteRequestForm({
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [destination, setDestination] = useState('');
-  const [productName, setProductName] = useState('');
+  const [productName, setProductName] = useState(defaultProductName || '');
   const [volume, setVolume] = useState('100');
   const [unit, setUnit] = useState<string>(DOMESTIC_UNITS[0]);
   const [selectedDeliveryMethod, setSelectedDeliveryMethod] = useState('');
@@ -402,6 +405,10 @@ export function QuoteRequestForm({
               onChange={(e) => setProductName(e.target.value)}
               className="input-field cursor-pointer"
             >
+              {defaultProductName &&
+                !publicProducts.some((p) => p.name === defaultProductName) && (
+                  <option value={defaultProductName}>{defaultProductName}</option>
+                )}
               {publicProducts.map((p) => (
                 <option key={p.id} value={p.name}>
                   {p.name}
