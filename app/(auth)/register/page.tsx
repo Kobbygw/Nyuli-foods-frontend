@@ -81,8 +81,8 @@ export default function RegisterPage() {
       return;
     }
 
-    if (formData.password.length < 6) {
-      const msg = 'Password must be at least 6 characters.';
+    if (formData.password.length < 8) {
+      const msg = 'Password must be at least 8 characters.';
       setErrorMessage(msg);
       showToast(msg, 'error');
       return;
@@ -423,8 +423,8 @@ export default function RegisterPage() {
             <input
               type="password"
               required
-              minLength={6}
-              placeholder="Create password"
+              minLength={8}
+              placeholder="Minimum 8 characters"
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               className="input-field"
@@ -437,7 +437,7 @@ export default function RegisterPage() {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               placeholder="Confirm password"
               value={formData.confirmPassword}
               onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}

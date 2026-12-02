@@ -29,7 +29,7 @@ export function middleware(request: NextRequest) {
 
   if (token) {
     const payload = parseJwtPayload(token);
-    if (payload) {
+    if (payload && payload.sub) {
       const isExpired = payload.exp && payload.exp * 1000 < Date.now();
       if (!isExpired) {
         isAuthenticated = true;
@@ -38,17 +38,11 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // Fallback to dev session cookie for offline/local development
-  if (!isAuthenticated && devSession) {
-    isAuthenticated = true;
-    userRole = devSession;
-  }
-
   // If already authenticated and visiting auth pages (/login, /register), redirect to active dashboard
   if (pathname === '/login' || pathname === '/register') {
     if (isAuthenticated) {
       const redirectParam = request.nextUrl.searchParams.get('redirect');
-      if (redirectParam && redirectParam.startsWith('/')) {
+      if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
         return NextResponse.redirect(new URL(redirectParam, request.url));
       }
       const destination = userRole === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
