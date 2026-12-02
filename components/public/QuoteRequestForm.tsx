@@ -4,14 +4,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { usePlatformStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { DOMESTIC_DELIVERY_METHODS, INCOTERMS } from '@/lib/constants';
-import { MarketType } from '@/types';
+import { AccountType, MarketType } from '@/types';
 import {
   AlertCircle,
+  Building2,
   CheckCircle2,
   Globe,
   Loader2,
   Send,
   Truck,
+  User as UserIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -77,6 +79,7 @@ export function QuoteRequestForm({
   );
 
   const [marketType, setMarketType] = useState<MarketType>('domestic');
+  const [accountType, setAccountType] = useState<AccountType>('individual');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
@@ -156,7 +159,12 @@ export function QuoteRequestForm({
     const trimmedVolume = volume.trim() || (marketType === 'domestic' ? '100' : '500');
     const trimmedNotes = notes.trim();
 
-    if (!trimmedName || !trimmedEmail || !trimmedCompany || !trimmedDestination) {
+    if (
+      !trimmedName ||
+      !trimmedEmail ||
+      !trimmedDestination ||
+      (accountType === 'company' && !trimmedCompany)
+    ) {
       setErrorMessage('Please complete all required fields before submitting.');
       return;
     }
@@ -171,7 +179,7 @@ export function QuoteRequestForm({
       const created = await api.inquiries.create({
         name: trimmedName,
         email: trimmedEmail,
-        company: trimmedCompany,
+        company: accountType === 'company' ? trimmedCompany : 'Individual',
         country: formattedDestination,
         product: effectiveProduct,
         quantity: trimmedVolume,
@@ -282,38 +290,74 @@ export function QuoteRequestForm({
         </div>
       )}
 
-      {/* Market Channel Switcher */}
-      <div>
-        <span className="block text-[12px] font-medium text-ink mb-1.5">
-          Delivery Market *
-        </span>
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleMarketSwitch('domestic')}
-            className={cn(
-              'flex items-center justify-center gap-2 px-3 py-2.5 rounded border text-[13px] font-medium transition-colors cursor-pointer',
-              marketType === 'domestic'
-                ? 'bg-forest text-white border-forest shadow-2xs'
-                : 'bg-white text-ink border-hairline hover:border-forest/50'
-            )}
-          >
-            <Truck className="w-4 h-4 shrink-0" />
-            <span>Ghana Domestic</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleMarketSwitch('international')}
-            className={cn(
-              'flex items-center justify-center gap-2 px-3 py-2.5 rounded border text-[13px] font-medium transition-colors cursor-pointer',
-              marketType === 'international'
-                ? 'bg-forest text-white border-forest shadow-2xs'
-                : 'bg-white text-ink border-hairline hover:border-forest/50'
-            )}
-          >
-            <Globe className="w-4 h-4 shrink-0" />
-            <span>International Export</span>
-          </button>
+      {/* Buyer Type & Market Channel Switchers */}
+      <div className={cn('grid grid-cols-1 sm:grid-cols-2', compact ? 'gap-3' : 'gap-4')}>
+        <div>
+          <span className="block text-[12px] font-medium text-ink mb-1.5">
+            Ordering As *
+          </span>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAccountType('individual')}
+              className={cn(
+                'flex items-center justify-center gap-1.5 px-2.5 py-2 rounded border text-[12.5px] font-medium transition-colors cursor-pointer',
+                accountType === 'individual'
+                  ? 'bg-forest text-white border-forest shadow-2xs'
+                  : 'bg-white text-ink border-hairline hover:border-forest/50'
+              )}
+            >
+              <UserIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>Individual</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountType('company')}
+              className={cn(
+                'flex items-center justify-center gap-1.5 px-2.5 py-2 rounded border text-[12.5px] font-medium transition-colors cursor-pointer',
+                accountType === 'company'
+                  ? 'bg-forest text-white border-forest shadow-2xs'
+                  : 'bg-white text-ink border-hairline hover:border-forest/50'
+              )}
+            >
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Company</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <span className="block text-[12px] font-medium text-ink mb-1.5">
+            Delivery Market *
+          </span>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleMarketSwitch('domestic')}
+              className={cn(
+                'flex items-center justify-center gap-1.5 px-2.5 py-2 rounded border text-[12.5px] font-medium transition-colors cursor-pointer',
+                marketType === 'domestic'
+                  ? 'bg-forest text-white border-forest shadow-2xs'
+                  : 'bg-white text-ink border-hairline hover:border-forest/50'
+              )}
+            >
+              <Truck className="w-3.5 h-3.5 shrink-0" />
+              <span>Ghana</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMarketSwitch('international')}
+              className={cn(
+                'flex items-center justify-center gap-1.5 px-2.5 py-2 rounded border text-[12.5px] font-medium transition-colors cursor-pointer',
+                marketType === 'international'
+                  ? 'bg-forest text-white border-forest shadow-2xs'
+                  : 'bg-white text-ink border-hairline hover:border-forest/50'
+              )}
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>International</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -321,7 +365,7 @@ export function QuoteRequestForm({
       <div className={cn('grid grid-cols-1 sm:grid-cols-2', compact ? 'gap-3' : 'gap-4')}>
         <div>
           <label className="block text-[12px] font-medium text-ink mb-1">
-            Contact Name *
+            {accountType === 'individual' ? 'Full Name *' : 'Contact Name *'}
           </label>
           <input
             type="text"
@@ -334,42 +378,52 @@ export function QuoteRequestForm({
         </div>
         <div>
           <label className="block text-[12px] font-medium text-ink mb-1">
-            Business Email *
+            {accountType === 'individual' ? 'Email Address *' : 'Business Email *'}
           </label>
           <input
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@company.com"
+            placeholder={accountType === 'individual' ? 'you@email.com' : 'name@company.com'}
             className="input-field"
           />
         </div>
       </div>
 
-      {/* Company + Market-Adaptive Destination */}
-      <div className={cn('grid grid-cols-1 sm:grid-cols-2', compact ? 'gap-3' : 'gap-4')}>
-        <div>
-          <label className="block text-[12px] font-medium text-ink mb-1">
-            Company / Business *
-          </label>
-          <input
-            type="text"
-            required
-            value={company}
-            onChange={(e) => setCompany(e.target.value)}
-            placeholder={
-              marketType === 'domestic'
-                ? 'e.g. Kumasi Fresh Foods Ltd'
-                : 'e.g. Atlantic Food Imports'
-            }
-            className="input-field"
-          />
-        </div>
+      {/* Company (only for Company accounts) + Market-Adaptive Destination */}
+      <div
+        className={cn(
+          'grid grid-cols-1',
+          accountType === 'company' && 'sm:grid-cols-2',
+          compact ? 'gap-3' : 'gap-4'
+        )}
+      >
+        {accountType === 'company' && (
+          <div>
+            <label className="block text-[12px] font-medium text-ink mb-1">
+              Company / Business *
+            </label>
+            <input
+              type="text"
+              required
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              placeholder={
+                marketType === 'domestic'
+                  ? 'e.g. Kumasi Fresh Foods Ltd'
+                  : 'e.g. Atlantic Food Imports'
+              }
+              className="input-field"
+            />
+          </div>
+        )}
         <div>
           <label className="block text-[12px] font-medium text-ink mb-1">
             {marketType === 'domestic'
               ? 'Delivery City & Region (Ghana) *'
+              : accountType === 'individual'
+              ? 'Delivery City & Country *'
               : 'Destination Port & Country *'}
           </label>
           <input
@@ -380,6 +434,8 @@ export function QuoteRequestForm({
             placeholder={
               marketType === 'domestic'
                 ? 'e.g. Kumasi, Ashanti or Accra'
+                : accountType === 'individual'
+                ? 'e.g. London, UK or New York, USA'
                 : 'e.g. Rotterdam, Netherlands'
             }
             className="input-field"

@@ -15,6 +15,7 @@ export interface User {
 export type MilestoneIndex = 0 | 1 | 2 | 3 | 4 | 5;
 
 export type MarketType = 'domestic' | 'international';
+export type AccountType = 'individual' | 'company';
 export type CurrencyType = 'GHS' | 'USD';
 
 export interface TimelineEvent {
@@ -112,6 +113,7 @@ export interface Buyer {
   port: string;
   website: string;
   buyerType?: MarketType;
+  accountType?: AccountType;
   region?: string;
   city?: string;
   digitalAddress?: string;

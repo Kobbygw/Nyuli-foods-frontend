@@ -36,6 +36,7 @@ export default function BuyerSettingsPage() {
   const isDomestic =
     buyer?.buyerType === 'domestic' ||
     buyer?.country?.trim().toLowerCase() === 'ghana';
+  const isIndividual = buyer?.accountType === 'individual';
 
   // Profile Form State
   const [company, setCompany] = useState(buyer?.company || '');
@@ -73,13 +74,13 @@ export default function BuyerSettingsPage() {
     setSavingProfile(true);
     try {
       await updateBuyerProfile(buyer.id, {
-        company,
+        company: isIndividual ? contact : company,
         contact,
         phone,
         country,
-        website,
+        website: isIndividual ? '' : website,
       });
-      showToast('Trade profile updated and persisted successfully.');
+      showToast(isIndividual ? 'Personal profile updated successfully.' : 'Company profile updated successfully.');
     } catch (err: any) {
       showToast(err?.message || 'Failed to update profile.', 'error');
     } finally {
@@ -155,16 +156,24 @@ export default function BuyerSettingsPage() {
                   }`}
                 >
                   {buyer?.status === 'Active'
-                    ? isDomestic
-                      ? '✓ Verified Domestic Account'
+                    ? isIndividual
+                      ? isDomestic
+                        ? '✓ Active Individual (Ghana)'
+                        : '✓ Active Individual (International)'
+                      : isDomestic
+                      ? '✓ Verified Domestic Company'
                       : '✓ Verified Export Importer'
                     : buyer?.status || 'Pending Verification'}
                 </span>
               </div>
               <p className="text-[13px] text-ink-secondary mt-1">
-                {isDomestic
-                  ? 'Verified commercial purchaser for Ghana domestic wholesale and cold-chain road fulfillment.'
-                  : 'Verified international B2B buyer account for containerized reefer shipments ex-Port of Tema.'}
+                {isIndividual
+                  ? isDomestic
+                    ? 'Active personal buyer account for fresh & frozen produce delivery across Ghana.'
+                    : 'Active international individual buyer account—freight and dispatch details are confirmed per order.'
+                  : isDomestic
+                  ? 'Active commercial account for Ghana domestic wholesale and cold-chain road fulfillment.'
+                  : 'Verified international company account for commercial export consignments.'}
               </p>
             </div>
           </div>
@@ -177,20 +186,20 @@ export default function BuyerSettingsPage() {
             <div className="font-mono font-medium text-ink mt-0.5">{buyer?.id || 'buy-current'}</div>
           </div>
           <div className="bg-sand/30 p-3 rounded border border-hairline/60">
-            <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Market Corridor</div>
+            <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Account Type</div>
             <div className="font-medium text-ink mt-0.5">
-              {isDomestic ? 'Ghana Domestic' : 'International Export'}
+              {isIndividual ? 'Individual' : 'Company / Business'}
+            </div>
+          </div>
+          <div className="bg-sand/30 p-3 rounded border border-hairline/60">
+            <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Market</div>
+            <div className="font-medium text-ink mt-0.5">
+              {isDomestic ? 'Ghana Domestic' : 'International'}
             </div>
           </div>
           <div className="bg-sand/30 p-3 rounded border border-hairline/60">
             <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Registered Date</div>
-            <div className="font-medium text-ink mt-0.5">{buyer?.registeredDate || '2026-11'}</div>
-          </div>
-          <div className="bg-sand/30 p-3 rounded border border-hairline/60">
-            <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Compliance Tier</div>
-            <div className="font-medium text-emerald-700 mt-0.5">
-              {buyer?.status === 'Active' ? 'Tier 1 Cleared' : 'Under Review'}
-            </div>
+            <div className="font-medium text-ink mt-0.5">{buyer?.registeredDate || '—'}</div>
           </div>
         </div>
 
@@ -205,29 +214,33 @@ export default function BuyerSettingsPage() {
         )}
       </div>
 
-      {/* 2. Company & Trade Profile */}
+      {/* 2. Personal or Company Profile */}
       <div className="bg-white border border-hairline rounded p-6 shadow-xs">
         <div className="flex items-center gap-2 mb-4">
           <Building2 className="w-4 h-4 text-forest" />
           <h3 className="font-heading font-semibold text-[16px] text-ink">
-            Company &amp; Organization Profile
+            {isIndividual ? 'Personal Account Profile' : 'Company & Organization Profile'}
           </h3>
         </div>
 
         <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {!isIndividual && (
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">Company / Business Name</label>
+              <input
+                type="text"
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+                required
+                className="input-field"
+                placeholder="e.g. Kumasi Harvest Kitchen Ltd"
+              />
+            </div>
+          )}
           <div>
-            <label className="block text-[12.5px] font-medium text-ink mb-1">Company / Business Name</label>
-            <input
-              type="text"
-              value={company}
-              onChange={(e) => setCompany(e.target.value)}
-              required
-              className="input-field"
-              placeholder="e.g. Accra Harvest Kitchen Ltd"
-            />
-          </div>
-          <div>
-            <label className="block text-[12.5px] font-medium text-ink mb-1">Authorized Contact Person</label>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              {isIndividual ? 'Full Name' : 'Authorized Contact Person'}
+            </label>
             <input
               type="text"
               value={contact}
@@ -238,7 +251,9 @@ export default function BuyerSettingsPage() {
             />
           </div>
           <div>
-            <label className="block text-[12.5px] font-medium text-ink mb-1">Business Email (Primary Login)</label>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              {isIndividual ? 'Email Address (Primary Login)' : 'Business Email (Primary Login)'}
+            </label>
             <input
               type="email"
               value={email}
@@ -254,11 +269,11 @@ export default function BuyerSettingsPage() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               className="input-field"
-              placeholder="e.g. +233 24 123 4567"
+              placeholder="e.g. +233 24 450 2917"
             />
           </div>
           <div>
-            <label className="block text-[12.5px] font-medium text-ink mb-1">Country of Operation</label>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">Country</label>
             <input
               type="text"
               value={country}
@@ -268,16 +283,18 @@ export default function BuyerSettingsPage() {
               placeholder="e.g. Ghana, United Kingdom, Netherlands"
             />
           </div>
-          <div>
-            <label className="block text-[12.5px] font-medium text-ink mb-1">Company Website (Optional)</label>
-            <input
-              type="text"
-              value={website}
-              onChange={(e) => setWebsite(e.target.value)}
-              className="input-field"
-              placeholder="e.g. https://www.harvestkitchen.gh"
-            />
-          </div>
+          {!isIndividual && (
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">Company Website (Optional)</label>
+              <input
+                type="text"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                className="input-field"
+                placeholder="e.g. https://www.harvestkitchen.gh"
+              />
+            </div>
+          )}
 
           <div className="sm:col-span-2 pt-2 flex items-center justify-end">
             <button

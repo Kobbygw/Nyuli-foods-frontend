@@ -125,10 +125,19 @@ export default function AdminBuyerDetailPage() {
           <div className="bg-white border border-hairline rounded p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-hairline">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="font-heading font-semibold text-[20px] text-ink">{buyer.company}</h2>
+                  <span
+                    className={`text-[10.5px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                      buyer.accountType === 'individual'
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-offwhite text-ink-secondary border-hairline'
+                    }`}
+                  >
+                    {buyer.accountType === 'individual' ? 'Individual' : 'Company'}
+                  </span>
                   <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-2 py-0.5 rounded">
-                    {buyer.buyerType === 'domestic' || buyer.country === 'Ghana' ? 'Ghana Domestic' : 'International Export'}
+                    {buyer.buyerType === 'domestic' || buyer.country === 'Ghana' ? 'Ghana Domestic' : 'International'}
                   </span>
                 </div>
                 <p className="text-[13px] text-ink-secondary tabular-nums mt-0.5">

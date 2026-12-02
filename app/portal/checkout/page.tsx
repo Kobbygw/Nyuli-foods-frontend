@@ -46,6 +46,7 @@ export default function CheckoutPage() {
   const { showToast } = useToast();
 
   const currentBuyer = buyers.find((b) => b.id === user.buyerId || b.email === user.email);
+  const isIndividual = currentBuyer?.accountType === 'individual';
 
   const activeDomesticMethods = deliveryMethods.filter(
     (m) => m.marketType === 'domestic' && m.isActive
@@ -54,11 +55,11 @@ export default function CheckoutPage() {
     (m) => m.marketType === 'international' && m.isActive
   );
 
-  // Market mode: initialize to domestic if buyer profile is domestic or Ghana
+  // Market mode: initialize from buyer profile (domestic for Ghana, international otherwise)
   const [marketType, setMarketType] = useState<MarketType>(
-    currentBuyer?.buyerType === 'domestic' || currentBuyer?.country === 'Ghana'
+    !currentBuyer || currentBuyer.buyerType === 'domestic' || currentBuyer.country === 'Ghana'
       ? 'domestic'
-      : 'domestic'
+      : 'international'
   );
 
   const [company, setCompany] = useState(user.company || currentBuyer?.company || '');
@@ -299,8 +300,8 @@ export default function CheckoutPage() {
                     <span className="text-[12.5px] text-ink-secondary">Cartons:</span>
                     <input
                       type="number"
-                      min={5}
-                      step={5}
+                      min={isIndividual ? 1 : 5}
+                      step={isIndividual ? 1 : 5}
                       value={item.qty}
                       onChange={(e) => updateCartQty(idx, Number(e.target.value))}
                       className="input-field w-24 text-center tabular-nums font-semibold"
@@ -344,7 +345,11 @@ export default function CheckoutPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                {marketType === 'domestic' ? 'Business / Establishment Name *' : 'Company Name *'}
+                {isIndividual
+                  ? 'Recipient / Account Name *'
+                  : marketType === 'domestic'
+                  ? 'Business / Establishment Name *'
+                  : 'Company Name *'}
               </label>
               <input
                 type="text"

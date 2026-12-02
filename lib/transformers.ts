@@ -10,6 +10,7 @@ import {
   PackagingType,
   DocumentType,
   MarketType,
+  AccountType,
   CurrencyType,
   DeliveryMethod,
   User,
@@ -222,6 +223,7 @@ export function transformBuyer(raw: any): Buyer {
     port: raw.port || '',
     website: raw.website || '',
     buyerType: (raw.buyerType ?? raw.buyer_type ?? 'international') as MarketType,
+    accountType: (raw.accountType ?? raw.account_type ?? 'company') as AccountType,
     region: raw.region ?? '',
     city: raw.city ?? '',
     digitalAddress: raw.digitalAddress ?? raw.digital_address ?? '',
@@ -235,6 +237,7 @@ export function toBackendBuyerProfile(data: Partial<Buyer>): Record<string, any>
   const payload: Record<string, any> = {};
   if (data.company !== undefined) payload.company = data.company;
   if (data.contact !== undefined) payload.contact = data.contact;
+  if (data.accountType !== undefined) payload.account_type = data.accountType;
   if (data.phone !== undefined) payload.phone = data.phone;
   if (data.country !== undefined) payload.country = data.country;
   if (data.port !== undefined) payload.port = data.port;

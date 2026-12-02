@@ -7,16 +7,26 @@ import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { clearLocalAuthState, hasValidClientSession } from '@/lib/auth';
-import { ArrowLeft, Loader2, AlertCircle, MapPin, Globe, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  Loader2,
+  AlertCircle,
+  MapPin,
+  Globe,
+  Sparkles,
+  User as UserIcon,
+  Building2,
+} from 'lucide-react';
 import { GHANA_REGIONS, GHANA_MAJOR_CITIES } from '@/lib/constants';
-import { User, UserRole, MarketType } from '@/types';
+import { AccountType, User, UserRole, MarketType } from '@/types';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { user, setUser } = usePlatformStore();
+  const { user, setUser, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   const [marketType, setMarketType] = useState<MarketType>('domestic');
+  const [accountType, setAccountType] = useState<AccountType>('individual');
 
   const [formData, setFormData] = useState({
     company: '',
@@ -24,10 +34,10 @@ export default function RegisterPage() {
     email: '',
     phone: '',
     country: 'Ghana',
-    port: 'Accra Cold Depot Hub',
+    port: '',
     website: '',
-    region: 'Greater Accra',
-    city: 'Accra',
+    region: 'Ashanti',
+    city: 'Kumasi',
     digitalAddress: '',
     password: '',
     confirmPassword: '',
@@ -36,6 +46,9 @@ export default function RegisterPage() {
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const isIndividual = accountType === 'individual';
+  const requiresApproval = marketType === 'international' && accountType === 'company';
 
   // Only redirect if a valid, non-expired JWT exists; purge stale cached users cleanly
   useEffect(() => {
@@ -55,15 +68,14 @@ export default function RegisterPage() {
       setFormData((prev) => ({
         ...prev,
         country: 'Ghana',
-        port: 'Accra Cold Depot Hub',
-        region: prev.region || 'Greater Accra',
-        city: prev.city || 'Accra',
+        region: prev.region || 'Ashanti',
+        city: prev.city || 'Kumasi',
       }));
     } else {
       setFormData((prev) => ({
         ...prev,
         country: prev.country === 'Ghana' ? '' : prev.country,
-        port: prev.port === 'Accra Cold Depot Hub' ? '' : prev.port,
+        port: '',
       }));
     }
   };
@@ -73,7 +85,14 @@ export default function RegisterPage() {
     setErrorMessage(null);
 
     if (!formData.agreeTerms) {
-      showToast('You must agree to the commercial terms before submitting.', 'error');
+      showToast('You must agree to the terms before submitting.', 'error');
+      return;
+    }
+
+    if (!isIndividual && formData.company.trim().length < 2) {
+      const msg = 'Please enter your company or business name.';
+      setErrorMessage(msg);
+      showToast(msg, 'error');
       return;
     }
 
@@ -93,28 +112,37 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
+      const cleanName = formData.contact.trim();
+      const cleanCompany = isIndividual ? '' : formData.company.trim();
+      const cleanCountry = marketType === 'domestic' ? 'Ghana' : formData.country.trim();
+      const cleanPort =
+        marketType === 'domestic'
+          ? `${formData.city.trim() || 'Kumasi'}, ${formData.region || 'Ashanti'}`
+          : formData.port.trim();
+
       const registrationPayload = {
-        email: formData.email.trim(),
+        email: formData.email.trim().toLowerCase(),
         password: formData.password,
-        name: formData.contact.trim(),
-        company: formData.company.trim(),
-        country: marketType === 'domestic' ? 'Ghana' : formData.country.trim(),
-        port: marketType === 'domestic' ? (formData.port || 'Accra Hub') : formData.port.trim(),
+        name: cleanName,
+        account_type: accountType,
+        company: cleanCompany,
+        country: cleanCountry,
+        port: cleanPort,
         phone: formData.phone.trim(),
-        website: formData.website.trim(),
+        website: isIndividual ? '' : formData.website.trim(),
         buyer_type: marketType,
         region: marketType === 'domestic' ? formData.region : undefined,
-        city: marketType === 'domestic' ? formData.city.trim() : undefined,
+        city: marketType === 'domestic' ? formData.city.trim() : formData.port.trim(),
         digital_address: marketType === 'domestic' ? formData.digitalAddress.trim() : undefined,
       };
 
       await api.auth.register(registrationPayload);
 
-      if (marketType === 'domestic') {
-        // Instant activation for domestic buyers — perform immediate login
+      if (!requiresApproval) {
+        // Instant access for Ghana (Individual & Company) and International Individuals
         try {
           const authData = await api.auth.login({
-            email: formData.email.trim(),
+            email: formData.email.trim().toLowerCase(),
             password: formData.password,
           });
 
@@ -133,7 +161,9 @@ export default function RegisterPage() {
             role: authData.user.role as UserRole,
             name: authData.user.name || authData.user.email,
             email: authData.user.email,
-            company: authData.user.company || formData.company,
+            company: isIndividual
+              ? 'Individual Account'
+              : authData.user.company || cleanCompany,
             initials: initials || 'U',
             buyerId: authData.user.buyer_id || undefined,
           };
@@ -145,17 +175,18 @@ export default function RegisterPage() {
 
           setUser(userObj);
           document.cookie = `nyuli_session=${userObj.role}; path=/; max-age=86400; SameSite=Lax`;
-          showToast(`Welcome to NYULI Foods! Your domestic buyer account is active.`);
+          void syncFromBackend();
+          showToast('Welcome to NYULI Foods! Your buyer account is active.');
           router.push('/portal/dashboard');
           return;
         } catch {
           showToast('Account registered successfully! Please sign in with your credentials.');
-          router.push('/login?registered=domestic');
+          router.push('/login?registered=1');
           return;
         }
       } else {
-        // International export buyer KYC review workflow
-        showToast('Application successfully submitted to NYULI Export Operations desk.');
+        // International company KYC review workflow
+        showToast('Company application submitted to NYULI Export Operations for verification.');
         router.push('/pending-approval');
       }
     } catch (err: unknown) {
@@ -184,52 +215,97 @@ export default function RegisterPage() {
           Create Your Buyer Account
         </h2>
         <p className="text-[13.5px] text-ink-secondary mt-1">
-          Select your market profile below to register for domestic distribution across Ghana or international export consignments.
+          Order fresh and frozen Ghanaian produce as an individual buyer or a registered business—locally in Ghana or internationally.
         </p>
       </div>
 
-      {/* Market Selector Tabs */}
-      <div className="mb-5 grid grid-cols-2 gap-2 p-1 bg-surface-muted rounded-lg border border-border">
-        <button
-          type="button"
-          onClick={() => handleMarketTypeSwitch('domestic')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all ${
-            marketType === 'domestic'
-              ? 'bg-white text-forest shadow-sm border border-forest/20'
-              : 'text-ink-secondary hover:text-ink'
-          }`}
-        >
-          <MapPin className="w-4 h-4 text-forest" />
-          <span>Ghana Domestic Buyer</span>
-        </button>
+      {/* Step 1: Account Type Selector (Individual vs Company) */}
+      <div className="mb-4">
+        <span className="block text-[12px] font-medium text-ink mb-1.5">
+          I am registering as *
+        </span>
+        <div className="grid grid-cols-2 gap-2 p-1 bg-offwhite rounded-lg border border-hairline">
+          <button
+            type="button"
+            onClick={() => setAccountType('individual')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all cursor-pointer ${
+              accountType === 'individual'
+                ? 'bg-white text-forest shadow-sm border border-forest/25'
+                : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <UserIcon className="w-4 h-4 text-forest shrink-0" />
+            <span>Individual</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => handleMarketTypeSwitch('international')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all ${
-            marketType === 'international'
-              ? 'bg-white text-forest shadow-sm border border-forest/20'
-              : 'text-ink-secondary hover:text-ink'
-          }`}
-        >
-          <Globe className="w-4 h-4 text-forest" />
-          <span>International Export</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setAccountType('company')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all cursor-pointer ${
+              accountType === 'company'
+                ? 'bg-white text-forest shadow-sm border border-forest/25'
+                : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <Building2 className="w-4 h-4 text-forest shrink-0" />
+            <span>Company / Business</span>
+          </button>
+        </div>
       </div>
 
-      {/* Account Type Notice */}
-      {marketType === 'domestic' ? (
+      {/* Step 2: Market Selector (Ghana Domestic vs International) */}
+      <div className="mb-5">
+        <span className="block text-[12px] font-medium text-ink mb-1.5">
+          Delivery Market *
+        </span>
+        <div className="grid grid-cols-2 gap-2 p-1 bg-offwhite rounded-lg border border-hairline">
+          <button
+            type="button"
+            onClick={() => handleMarketTypeSwitch('domestic')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all cursor-pointer ${
+              marketType === 'domestic'
+                ? 'bg-white text-forest shadow-sm border border-forest/25'
+                : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <MapPin className="w-4 h-4 text-forest shrink-0" />
+            <span>Ghana Domestic</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleMarketTypeSwitch('international')}
+            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded text-[13px] font-medium transition-all cursor-pointer ${
+              marketType === 'international'
+                ? 'bg-white text-forest shadow-sm border border-forest/25'
+                : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <Globe className="w-4 h-4 text-forest shrink-0" />
+            <span>International</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Dynamic Access & Approval Notice */}
+      {!requiresApproval ? (
         <div className="mb-5 p-3.5 bg-emerald-50/80 border border-emerald-200/80 rounded-lg flex items-start gap-2.5 text-[12.5px] text-emerald-900 leading-relaxed">
           <Sparkles className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
           <div>
-            <span className="font-semibold text-emerald-950">Instant Activation:</span> Domestic Ghana businesses (restaurants, supermarkets, caterers, schools, and bulk buyers) receive instant portal access and direct cold-chain van delivery across all regions.
+            <span className="font-semibold text-emerald-950">Instant Portal Access:</span>{' '}
+            {marketType === 'domestic' && isIndividual
+              ? 'Personal buyers across Ghana get immediate access to browse produce and schedule cold-chain delivery or pickup.'
+              : marketType === 'domestic'
+              ? 'Ghanaian businesses (restaurants, hotels, supermarkets, caterers, and institutions) get immediate access to wholesale ordering.'
+              : 'International individual buyers receive immediate access to browse the catalog and submit orders—our team confirms freight & delivery before dispatch.'}
           </div>
         </div>
       ) : (
         <div className="mb-5 p-3.5 bg-amber-50/80 border border-amber-200/80 rounded-lg flex items-start gap-2.5 text-[12.5px] text-amber-900 leading-relaxed">
           <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
           <div>
-            <span className="font-semibold text-amber-950">Export Compliance Review:</span> International ocean container and air freight consignments are vetted by the NYULI export desk to verify destination phytosanitary and customs documentation.
+            <span className="font-semibold text-amber-950">Trade Account Verification:</span>{' '}
+            International company applications are reviewed by our Export Operations desk to verify commercial import &amp; phytosanitary requirements before activation.
           </div>
         </div>
       )}
@@ -242,46 +318,64 @@ export default function RegisterPage() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Company & Contact */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Identity Fields: Individual vs Company */}
+        {isIndividual ? (
           <div>
             <label className="block text-[12.5px] font-medium text-ink mb-1">
-              {marketType === 'domestic' ? 'Business / Restaurant / Company Name *' : 'Company Name *'}
+              Full Name *
             </label>
             <input
               type="text"
               required
-              placeholder={marketType === 'domestic' ? 'e.g. Accra Harvest Kitchen' : 'e.g. Nordic Fresh GmbH'}
-              value={formData.company}
-              onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-              className="input-field"
-            />
-          </div>
-          <div>
-            <label className="block text-[12.5px] font-medium text-ink mb-1">
-              Contact Person *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Full name"
+              placeholder="Enter your full name"
               value={formData.contact}
               onChange={(e) => setFormData({ ...formData, contact: e.target.value })}
               className="input-field"
             />
           </div>
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                {marketType === 'domestic' ? 'Business / Company Name *' : 'Company Name *'}
+              </label>
+              <input
+                type="text"
+                required
+                placeholder={
+                  marketType === 'domestic' ? 'e.g. Kumasi Harvest Kitchen' : 'e.g. Nordic Fresh GmbH'
+                }
+                value={formData.company}
+                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Contact Person *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Full name"
+                value={formData.contact}
+                onChange={(e) => setFormData({ ...formData, contact: e.target.value })}
+                className="input-field"
+              />
+            </div>
+          </div>
+        )}
 
         {/* Email & Phone */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-[12.5px] font-medium text-ink mb-1">
-              Business Email *
+              {isIndividual ? 'Email Address *' : 'Business Email *'}
             </label>
             <input
               type="email"
               required
-              placeholder="orders@company.com"
+              placeholder={isIndividual ? 'you@email.com' : 'orders@company.com'}
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               className="input-field"
@@ -294,7 +388,7 @@ export default function RegisterPage() {
             <input
               type="tel"
               required
-              placeholder={marketType === 'domestic' ? '024 123 4567 / +233 ...' : '+31 10 000 0000'}
+              placeholder={marketType === 'domestic' ? '024 450 2917 / +233 ...' : '+44 20 0000 0000'}
               value={formData.phone}
               onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
               className="input-field"
@@ -302,7 +396,7 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        {/* Market-Specific Fields */}
+        {/* Market-Specific Location Fields */}
         {marketType === 'domestic' ? (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -332,7 +426,7 @@ export default function RegisterPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Accra, Tema, Kumasi"
+                    placeholder="e.g. Kumasi, Accra, Tema"
                     value={formData.city}
                     onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                     className="input-field"
@@ -349,17 +443,17 @@ export default function RegisterPage() {
 
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
-                GhanaPost Digital Address / GPS (Optional for Delivery)
+                GhanaPost Digital Address / GPS (Optional)
               </label>
               <input
                 type="text"
-                placeholder="e.g. GA-183-9024 or landmark"
+                placeholder="e.g. AK-W535-55450 or nearby landmark"
                 value={formData.digitalAddress}
                 onChange={(e) => setFormData({ ...formData, digitalAddress: e.target.value })}
                 className="input-field"
               />
               <p className="text-[11px] text-ink-muted mt-1">
-                Enables precise cold-chain van routing directly to your kitchen, supermarket, or warehouse dock.
+                Helps our dispatch team route cold-chain delivery straight to your location.
               </p>
             </div>
           </>
@@ -373,7 +467,7 @@ export default function RegisterPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Netherlands, United Kingdom, USA"
+                  placeholder="e.g. United Kingdom, Netherlands, USA"
                   value={formData.country}
                   onChange={(e) => setFormData({ ...formData, country: e.target.value })}
                   className="input-field"
@@ -381,12 +475,14 @@ export default function RegisterPage() {
               </div>
               <div>
                 <label className="block text-[12.5px] font-medium text-ink mb-1">
-                  Destination Port *
+                  {isIndividual ? 'Delivery City / Area *' : 'Destination Port / City *'}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Rotterdam, London Gateway, Hamburg"
+                  placeholder={
+                    isIndividual ? 'e.g. London, New York, Toronto' : 'e.g. Rotterdam, London Gateway, Hamburg'
+                  }
                   value={formData.port}
                   onChange={(e) => setFormData({ ...formData, port: e.target.value })}
                   className="input-field"
@@ -394,18 +490,20 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-[12.5px] font-medium text-ink mb-1">
-                Business Website (Optional)
-              </label>
-              <input
-                type="url"
-                placeholder="https://company.com"
-                value={formData.website}
-                onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                className="input-field"
-              />
-            </div>
+            {!isIndividual && (
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Business Website (Optional)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://company.com"
+                  value={formData.website}
+                  onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                  className="input-field"
+                />
+              </div>
+            )}
           </>
         )}
 
@@ -452,12 +550,12 @@ export default function RegisterPage() {
               className="mt-0.5 accent-forest w-4 h-4 cursor-pointer"
             />
             <span className="leading-snug">
-              I agree to the NYULI Foods commercial terms, quality guidelines, and Privacy Policy.
+              I agree to the NYULI Foods terms of service, quality guidelines, and Privacy Policy.
             </span>
           </label>
           {!formData.agreeTerms && (
             <p className="text-[11px] text-ink-muted pl-6.5">
-              You must accept the terms above before submitting your application.
+              You must accept the terms above before creating your account.
             </p>
           )}
         </div>
@@ -466,16 +564,16 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={loading || !formData.agreeTerms}
-          title={!formData.agreeTerms ? 'Please agree to the commercial terms to submit' : undefined}
-          className="w-full bg-forest hover:bg-forest-dark text-white font-medium text-[14px] py-2.5 rounded transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
+          title={!formData.agreeTerms ? 'Please agree to the terms to submit' : undefined}
+          className="w-full bg-forest hover:bg-forest-dark text-white font-medium text-[14px] py-2.5 rounded transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm cursor-pointer"
         >
           {loading && <Loader2 className="w-4 h-4 animate-spin" />}
           <span>
             {loading
               ? 'Creating Account...'
-              : marketType === 'domestic'
-              ? 'Activate Domestic Buyer Account'
-              : 'Submit International Export Application'}
+              : requiresApproval
+              ? 'Submit International Company Application'
+              : 'Create & Activate Buyer Account'}
           </span>
         </button>
       </form>

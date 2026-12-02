@@ -22,6 +22,7 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
   const [search, setSearch] = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'domestic' | 'international'>('ALL');
+  const [accountTypeFilter, setAccountTypeFilter] = useState<'ALL' | 'individual' | 'company'>('ALL');
 
   useEffect(() => {
     Promise.resolve()
@@ -45,22 +46,29 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
     const q = search.trim().toLowerCase();
     return buyers.filter((b) => {
       const isDomestic = b.buyerType === 'domestic' || b.country === 'Ghana';
+      const accType = b.accountType === 'individual' ? 'individual' : 'company';
       const matchMarket =
         marketFilter === 'ALL' ||
         (marketFilter === 'domestic' ? isDomestic : !isDomestic);
+      const matchAccountType =
+        accountTypeFilter === 'ALL' || accType === accountTypeFilter;
       const matchStatus = statusFilter === 'ALL' || b.status === statusFilter;
       const matchSearch =
         !q ||
-        [b.company, b.contact, b.email, b.country, b.city, b.region, b.port, b.status]
+        [b.company, b.contact, b.email, b.country, b.city, b.region, b.port, b.status, accType]
           .filter(Boolean)
           .join(' ')
           .toLowerCase()
           .includes(q);
-      return matchMarket && matchStatus && matchSearch;
+      return matchMarket && matchAccountType && matchStatus && matchSearch;
     });
-  }, [buyers, search, statusFilter, marketFilter]);
+  }, [buyers, search, statusFilter, marketFilter, accountTypeFilter]);
 
-  const hasActiveFilters = Boolean(search.trim()) || statusFilter !== 'ALL' || marketFilter !== 'ALL';
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    statusFilter !== 'ALL' ||
+    marketFilter !== 'ALL' ||
+    accountTypeFilter !== 'ALL';
 
   const total = buyers.length;
   const active = buyers.filter((b) => b.status === 'Active').length;
@@ -158,13 +166,23 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
         </select>
 
         <select
+          value={accountTypeFilter}
+          onChange={(e) => setAccountTypeFilter(e.target.value as 'ALL' | 'individual' | 'company')}
+          className="input-field sm:w-[170px]"
+        >
+          <option value="ALL">All Account Types</option>
+          <option value="company">Companies</option>
+          <option value="individual">Individuals</option>
+        </select>
+
+        <select
           value={marketFilter}
           onChange={(e) => setMarketFilter(e.target.value as 'ALL' | 'domestic' | 'international')}
-          className="input-field sm:w-[190px]"
+          className="input-field sm:w-[180px]"
         >
           <option value="ALL">All Markets</option>
           <option value="domestic">Ghana Domestic</option>
-          <option value="international">International Export</option>
+          <option value="international">International</option>
         </select>
 
         {hasActiveFilters && (
@@ -174,6 +192,7 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
               setSearch('');
               setStatusFilter('ALL');
               setMarketFilter('ALL');
+              setAccountTypeFilter('ALL');
             }}
             className="text-[12.5px] font-medium text-forest hover:underline px-2 py-1"
           >
@@ -213,8 +232,17 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                     className="block p-4 space-y-2.5 hover:bg-offwhite/50 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-semibold text-ink text-[14px]">{b.company}</span>
+                        <span
+                          className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                            b.accountType === 'individual'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-offwhite text-ink-secondary border-hairline'
+                          }`}
+                        >
+                          {b.accountType === 'individual' ? 'Individual' : 'Company'}
+                        </span>
                         {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
                             Ghana
@@ -245,7 +273,8 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
               <table className="w-full text-left border-collapse text-[13.5px]">
                 <thead>
                   <tr className="bg-offwhite border-b border-hairline text-[11.5px] uppercase tracking-wider text-ink-secondary">
-                    <th className="py-3.5 px-5 font-medium">Company Name</th>
+                    <th className="py-3.5 px-5 font-medium">Account / Company</th>
+                    <th className="py-3.5 px-4 font-medium">Type</th>
                     <th className="py-3.5 px-4 font-medium">Contact Person</th>
                     <th className="py-3.5 px-4 font-medium">Country</th>
                     <th className="py-3.5 px-4 font-medium">Orders</th>
@@ -271,6 +300,17 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                               </span>
                             )}
                           </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`text-[10.5px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                              b.accountType === 'individual'
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-offwhite text-ink-secondary border-hairline'
+                            }`}
+                          >
+                            {b.accountType === 'individual' ? 'Individual' : 'Company'}
+                          </span>
                         </td>
                         <td className="py-3.5 px-4 text-ink-secondary">{b.contact}</td>
                         <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap">{b.country}</td>

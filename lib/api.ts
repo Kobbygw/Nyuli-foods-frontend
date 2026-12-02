@@ -108,7 +108,8 @@ export const api = {
       email: string;
       password: string;
       name: string;
-      company: string;
+      account_type?: string;
+      company?: string;
       country?: string;
       port?: string;
       phone?: string;
@@ -446,7 +447,7 @@ export const api = {
     create: (data: {
       name: string;
       email: string;
-      company: string;
+      company?: string;
       country: string;
       product: string;
       quantity?: string;

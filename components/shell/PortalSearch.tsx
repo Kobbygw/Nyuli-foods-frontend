@@ -372,6 +372,7 @@ function usePortalSearch(onSelectExtra?: () => void) {
             b.port,
             b.status,
             b.buyerType,
+            b.accountType,
           ],
           tokens
         )
@@ -387,7 +388,7 @@ function usePortalSearch(onSelectExtra?: () => void) {
             id: `buyer-${b.id}`,
             group: 'buyers',
             title: b.company,
-            subtitle: `${b.contact} · ${b.city || b.country}`,
+            subtitle: `${b.accountType === 'individual' ? 'Individual' : b.contact} · ${b.city || b.country}`,
             badge: b.status,
             href: `/admin/buyers/${b.id}`,
           })),
