@@ -1,35 +1,145 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { PublicFooter } from '@/components/public/PublicFooter';
 import { usePlatformStore } from '@/lib/store';
-import { useToast } from '@/components/ui/Toast';
-import { MapPin, Mail, Phone, Clock, Anchor, CheckCircle2, Send, ArrowRight, ShieldCheck } from 'lucide-react';
-import { INCOTERMS, PORTS_OF_DESTINATION } from '@/lib/constants';
+import { api } from '@/lib/api';
+import { DEFAULT_CONTACT_INFO } from '@/lib/default-content';
+import { INCOTERMS } from '@/lib/constants';
+import {
+  MapPin,
+  Mail,
+  Phone,
+  Clock,
+  Anchor,
+  CheckCircle2,
+  Send,
+  ArrowRight,
+  ShieldCheck,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
+
+const VOLUME_UNITS = [
+  'Cartons (10kg)',
+  'Cartons (5kg)',
+  'Metric Tons (MT)',
+  '20ft Reefer Container',
+  '40ft Reefer Container',
+  'Pallets',
+] as const;
+
+const DELIVERY_TERM_OPTIONS = [
+  'Ghana Domestic Road Delivery',
+  ...INCOTERMS,
+] as const;
+
+interface SubmittedSummary {
+  id?: string;
+  name: string;
+  email: string;
+  product: string;
+  quantity: string;
+  unit: string;
+  incoterm: string;
+}
 
 export default function ContactPage() {
-  const { products } = usePlatformStore();
-  const { showToast } = useToast();
+  const { products, siteContent, syncFromBackend } = usePlatformStore();
 
-  const publicProducts = products.filter((p) => p.publishedPublic);
+  useEffect(() => {
+    if (products.length === 0) {
+      syncFromBackend().catch(() => {});
+    }
+  }, [products.length, syncFromBackend]);
+
+  const contact = siteContent.contact_info?.content_data || DEFAULT_CONTACT_INFO;
+  const publicProducts = useMemo(
+    () => products.filter((p) => p.publishedPublic),
+    [products]
+  );
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
-  const [countryPort, setCountryPort] = useState(PORTS_OF_DESTINATION[0] as string);
-  const [productName, setProductName] = useState(publicProducts[0]?.name || 'IQF Frozen Yam Wedges');
+  const [countryPort, setCountryPort] = useState('');
+  const [productName, setProductName] = useState('');
   const [volume, setVolume] = useState('500');
-  const [incoterm, setIncoterm] = useState<string>(INCOTERMS[0]);
+  const [unit, setUnit] = useState<string>(VOLUME_UNITS[0]);
+  const [incoterm, setIncoterm] = useState<string>(DELIVERY_TERM_OPTIONS[0]);
   const [notes, setNotes] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submittedSummary, setSubmittedSummary] = useState<SubmittedSummary | null>(null);
+
+  const effectiveProduct =
+    productName || publicProducts[0]?.name || 'Custom / Multiple Products';
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitted(true);
-    showToast('Your export quotation request has been received. Our trade desk will respond within 24 hours.');
+    setErrorMessage(null);
+
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedCompany = company.trim();
+    const trimmedDestination = countryPort.trim();
+    const trimmedVolume = volume.trim() || '500';
+    const trimmedNotes = notes.trim();
+
+    if (!trimmedName || !trimmedEmail || !trimmedCompany || !trimmedDestination) {
+      setErrorMessage('Please complete all required fields before submitting.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await api.inquiries.create({
+        name: trimmedName,
+        email: trimmedEmail,
+        company: trimmedCompany,
+        country: trimmedDestination,
+        product: effectiveProduct,
+        quantity: trimmedVolume,
+        unit,
+        incoterm,
+        message: trimmedNotes,
+      });
+
+      setSubmittedSummary({
+        id: created?.id,
+        name: trimmedName,
+        email: trimmedEmail,
+        product: effectiveProduct,
+        quantity: trimmedVolume,
+        unit,
+        incoterm,
+      });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to submit your quotation request right now. Please try again or email our trade desk directly.';
+      setErrorMessage(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const resetForm = () => {
+    setSubmittedSummary(null);
+    setErrorMessage(null);
+    setFullName('');
+    setEmail('');
+    setCompany('');
+    setCountryPort('');
+    setVolume('500');
+    setNotes('');
+  };
+
+  const phoneHref = `tel:${(contact.phone || '').replace(/[^\d+]/g, '')}`;
 
   return (
     <div className="min-h-screen bg-white text-ink flex flex-col w-full max-w-full overflow-x-clip">
@@ -40,7 +150,7 @@ export default function ContactPage() {
         <section className="relative min-h-[480px] lg:min-h-[520px] flex items-center bg-forest-dark text-white overflow-hidden pt-28 pb-16 sm:py-18 lg:py-24">
           <img
             src="https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1800&q=85"
-            alt="Port of Tema export terminal and cold chain logistics"
+            alt="NYULI Foods commercial trade logistics and export operations"
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#06180F]/95 via-[#06180F]/80 to-[#06180F]/45" />
@@ -48,13 +158,13 @@ export default function ContactPage() {
           <div className="max-w-[1240px] mx-auto px-5 sm:px-8 lg:px-10 relative z-10 w-full">
             <div className="max-w-[720px]">
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-xs border border-white/20 rounded text-[12px] font-medium text-gold mb-4">
-                <span>Export Inquiries &bull; Port of Tema Operations</span>
+                <span>Wholesale &amp; Export Inquiries &bull; Ghana Operations</span>
               </div>
               <h1 className="font-heading font-semibold text-[34px] sm:text-[46px] leading-[1.12] mb-4">
                 Let&apos;s Discuss Your Produce Sourcing Requirements.
               </h1>
               <p className="text-[16px] text-white/90 leading-relaxed">
-                Connect with our Accra operations team to request formal proforma quotations, container lead times, and private label specifications.
+                Connect with our commercial team for Ghana domestic wholesale orders, international export proforma quotations, container lead times, and custom packaging specifications.
               </p>
             </div>
           </div>
@@ -69,38 +179,37 @@ export default function ContactPage() {
                 <div className="border border-hairline rounded bg-offwhite p-6 sm:p-8">
                   <div className="mb-6">
                     <h2 className="font-heading font-semibold text-[22px] sm:text-[26px] text-ink">
-                      Request an Export Quotation
+                      Request a Wholesale or Export Quotation
                     </h2>
                     <p className="text-[14px] text-ink-muted mt-1">
-                      Fill out your consignment parameters and our trade desk will prepare proforma pricing.
+                      Share your consignment parameters and our commercial desk will prepare formal proforma pricing.
                     </p>
                   </div>
 
-                  {isSubmitted ? (
+                  {submittedSummary ? (
                     <div className="bg-white border border-hairline rounded p-8 text-center space-y-4">
                       <div className="w-12 h-12 rounded-full bg-sage text-forest mx-auto flex items-center justify-center">
                         <CheckCircle2 className="w-6 h-6" />
                       </div>
                       <h3 className="font-heading font-semibold text-[20px] text-ink">
-                        Inquiry Received
+                        Quotation Request Received
                       </h3>
-                      <p className="text-[14px] text-ink-muted max-w-[460px] mx-auto leading-relaxed">
-                        Thank you, <strong className="text-ink">{fullName}</strong>. We have registered your request for{' '}
+                      {submittedSummary.id && (
+                        <p className="text-[12px] font-mono text-ink-secondary">
+                          Reference: <span className="font-semibold text-forest">{submittedSummary.id}</span>
+                        </p>
+                      )}
+                      <p className="text-[14px] text-ink-muted max-w-[480px] mx-auto leading-relaxed">
+                        Thank you, <strong className="text-ink">{submittedSummary.name}</strong>. We have logged your inquiry for{' '}
                         <strong className="text-ink">
-                          {volume} Cartons of {productName}
+                          {submittedSummary.quantity} {submittedSummary.unit} of {submittedSummary.product}
                         </strong>{' '}
-                        under <strong className="text-forest">{incoterm}</strong> terms. Our Accra export desk will contact{' '}
-                        <strong className="text-forest">{email}</strong>.
+                        under <strong className="text-forest">{submittedSummary.incoterm}</strong> terms. A confirmation email has been dispatched to{' '}
+                        <strong className="text-forest">{submittedSummary.email}</strong>, and our trade desk has been alerted.
                       </p>
                       <button
                         type="button"
-                        onClick={() => {
-                          setIsSubmitted(false);
-                          setFullName('');
-                          setEmail('');
-                          setCompany('');
-                          setNotes('');
-                        }}
+                        onClick={resetForm}
                         className="px-4 py-2 rounded border border-hairline text-ink hover:bg-offwhite text-[13px] font-medium transition-colors cursor-pointer"
                       >
                         Submit Another Inquiry
@@ -108,12 +217,23 @@ export default function ContactPage() {
                     </div>
                   ) : (
                     <form onSubmit={handleSubmit} className="space-y-4">
+                      {errorMessage && (
+                        <div
+                          role="alert"
+                          className="p-3.5 rounded bg-red-50 border border-red-200 text-red-800 text-[13px] flex items-start gap-2.5"
+                        >
+                          <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                          <span>{errorMessage}</span>
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[12.5px] font-medium text-ink mb-1">
+                          <label htmlFor="rfq-name" className="block text-[12.5px] font-medium text-ink mb-1">
                             Contact Name *
                           </label>
                           <input
+                            id="rfq-name"
                             type="text"
                             required
                             value={fullName}
@@ -123,10 +243,11 @@ export default function ContactPage() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[12.5px] font-medium text-ink mb-1">
+                          <label htmlFor="rfq-email" className="block text-[12.5px] font-medium text-ink mb-1">
                             Business Email *
                           </label>
                           <input
+                            id="rfq-email"
                             type="email"
                             required
                             value={email}
@@ -139,10 +260,11 @@ export default function ContactPage() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[12.5px] font-medium text-ink mb-1">
+                          <label htmlFor="rfq-company" className="block text-[12.5px] font-medium text-ink mb-1">
                             Company Name *
                           </label>
                           <input
+                            id="rfq-company"
                             type="text"
                             required
                             value={company}
@@ -152,27 +274,29 @@ export default function ContactPage() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[12.5px] font-medium text-ink mb-1">
-                            Destination Port *
+                          <label htmlFor="rfq-destination" className="block text-[12.5px] font-medium text-ink mb-1">
+                            Destination City / Port &amp; Country *
                           </label>
                           <input
+                            id="rfq-destination"
                             type="text"
                             required
                             value={countryPort}
                             onChange={(e) => setCountryPort(e.target.value)}
-                            placeholder="e.g. Rotterdam, Netherlands"
+                            placeholder="e.g. Accra, Ghana or Rotterdam, Netherlands"
                             className="input-field"
                           />
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[12.5px] font-medium text-ink mb-1">
+                          <label htmlFor="rfq-product" className="block text-[12.5px] font-medium text-ink mb-1">
                             Produce *
                           </label>
                           <select
-                            value={productName}
+                            id="rfq-product"
+                            value={effectiveProduct}
                             onChange={(e) => setProductName(e.target.value)}
                             className="input-field"
                           >
@@ -181,13 +305,38 @@ export default function ContactPage() {
                                 {p.name}
                               </option>
                             ))}
+                            <option value="Custom / Multiple Products">
+                              Custom / Multiple Products
+                            </option>
                           </select>
                         </div>
+
                         <div>
-                          <label className="block text-[12.5px] font-medium text-ink mb-1">
-                            Volume (Cartons) *
+                          <label htmlFor="rfq-incoterm" className="block text-[12.5px] font-medium text-ink mb-1">
+                            Delivery / Incoterm Preference
+                          </label>
+                          <select
+                            id="rfq-incoterm"
+                            value={incoterm}
+                            onChange={(e) => setIncoterm(e.target.value)}
+                            className="input-field"
+                          >
+                            {DELIVERY_TERM_OPTIONS.map((term) => (
+                              <option key={term} value={term}>
+                                {term}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label htmlFor="rfq-volume" className="block text-[12.5px] font-medium text-ink mb-1">
+                            Estimated Volume *
                           </label>
                           <input
+                            id="rfq-volume"
                             type="text"
                             required
                             value={volume}
@@ -197,17 +346,18 @@ export default function ContactPage() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[12.5px] font-medium text-ink mb-1">
-                            Incoterm Preference
+                          <label htmlFor="rfq-unit" className="block text-[12.5px] font-medium text-ink mb-1">
+                            Unit of Measure
                           </label>
                           <select
-                            value={incoterm}
-                            onChange={(e) => setIncoterm(e.target.value)}
+                            id="rfq-unit"
+                            value={unit}
+                            onChange={(e) => setUnit(e.target.value)}
                             className="input-field"
                           >
-                            {INCOTERMS.map((term) => (
-                              <option key={term} value={term}>
-                                {term}
+                            {VOLUME_UNITS.map((u) => (
+                              <option key={u} value={u}>
+                                {u}
                               </option>
                             ))}
                           </select>
@@ -215,41 +365,52 @@ export default function ContactPage() {
                       </div>
 
                       <div>
-                        <label className="block text-[12.5px] font-medium text-ink mb-1">
+                        <label htmlFor="rfq-notes" className="block text-[12.5px] font-medium text-ink mb-1">
                           Consignment Specifications &amp; Commercial Notes
                         </label>
                         <textarea
+                          id="rfq-notes"
                           rows={3}
                           value={notes}
                           onChange={(e) => setNotes(e.target.value)}
-                          placeholder="Provide target discharge dates, private label packaging requirements, or pallet configuration preferences..."
+                          placeholder="Provide target delivery dates, private label packaging requirements, or pallet configuration preferences..."
                           className="input-field"
                         />
                       </div>
 
                       <button
                         type="submit"
-                        className="w-full bg-forest hover:bg-forest-dark text-white font-medium py-3 rounded text-[14px] transition-colors flex items-center justify-center gap-2"
+                        disabled={submitting}
+                        className="w-full bg-forest hover:bg-forest-dark text-white font-medium py-3 rounded text-[14px] transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                       >
-                        <Send className="w-4 h-4" />
-                        <span>Submit Official Export RFQ</span>
+                        {submitting ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Submitting Quotation Request...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send className="w-4 h-4" />
+                            <span>Submit Official Quotation Request</span>
+                          </>
+                        )}
                       </button>
                     </form>
                   )}
                 </div>
               </div>
 
-              {/* Right Column: Contact Details & Port Operations */}
+              {/* Right Column: Contact Details & Operations */}
               <div className="lg:col-span-5 space-y-8 reveal-right">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest mb-2">
                     Commercial Desk
                   </p>
                   <h3 className="font-heading font-semibold text-[24px] text-ink mb-4">
-                    Accra Export Operations
+                    NYULI Commercial Operations
                   </h3>
                   <p className="text-[14.5px] text-ink-muted leading-relaxed">
-                    Our trade representatives are on hand to handle commercial inquiries, contract scheduling, sample shipments, and port documentation.
+                    Our trade representatives handle wholesale accounts across Ghana, export contract scheduling, sample shipments, and compliance documentation.
                   </p>
                 </div>
 
@@ -259,20 +420,24 @@ export default function ContactPage() {
                       <MapPin className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-[13.5px] font-semibold text-ink">Headquarters &amp; Export Office</p>
-                      <p className="text-[13px] text-ink-muted">Greater Accra Region, Republic of Ghana</p>
+                      <p className="text-[13.5px] font-semibold text-ink">Headquarters &amp; Operations</p>
+                      <p className="text-[13px] text-ink-muted">
+                        {contact.processingPlantAddress || 'Accra, Ghana'}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
-                      <Anchor className="w-4 h-4" />
+                  {contact.coastalHubAddress && (
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
+                        <Anchor className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-[13.5px] font-semibold text-ink">Export &amp; Logistics Hub</p>
+                        <p className="text-[13px] text-ink-muted">{contact.coastalHubAddress}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-ink">Discharge Origin</p>
-                      <p className="text-[13px] text-ink-muted">Port of Tema (GH TEM) Reefer Terminal</p>
-                    </div>
-                  </div>
+                  )}
 
                   <div className="flex items-start gap-3.5">
                     <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
@@ -280,23 +445,28 @@ export default function ContactPage() {
                     </div>
                     <div>
                       <p className="text-[13.5px] font-semibold text-ink">Trade Desk Email</p>
-                      <a href="mailto:sales@nyulifoods.com" className="text-[13px] text-forest hover:underline">
-                        sales@nyulifoods.com
+                      <a
+                        href={`mailto:${contact.email || 'sales@nyulifoods.com'}`}
+                        className="text-[13px] text-forest hover:underline"
+                      >
+                        {contact.email || 'sales@nyulifoods.com'}
                       </a>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
-                      <Phone className="w-4 h-4" />
+                  {contact.phone && (
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
+                        <Phone className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-[13.5px] font-semibold text-ink">Direct Telephone</p>
+                        <a href={phoneHref} className="text-[13px] text-forest hover:underline">
+                          {contact.phone}
+                        </a>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-ink">Direct Telephone</p>
-                      <a href="tel:+233302000000" className="text-[13px] text-forest hover:underline">
-                        +233 (0) 30 200 0000
-                      </a>
-                    </div>
-                  </div>
+                  )}
 
                   <div className="flex items-start gap-3.5">
                     <div className="w-9 h-9 rounded bg-offwhite border border-hairline flex items-center justify-center text-forest shrink-0">
@@ -316,7 +486,7 @@ export default function ContactPage() {
                     <span>Existing Verified Buyers</span>
                   </div>
                   <p className="text-[13px] text-ink-muted mb-4">
-                    Already registered? Access real-time container shipment tracking, milestone steppers, and ocean bill of lading downloads directly inside the buyer portal.
+                    Already registered? Track active consignments, view shipment milestones, and download official trade documents directly inside the buyer portal.
                   </p>
                   <Link
                     href="/login"
