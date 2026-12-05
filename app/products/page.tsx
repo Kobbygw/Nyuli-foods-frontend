@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
 import { QuoteRequestForm } from '@/components/public/QuoteRequestForm';
 import { Product } from '@/types';
+import { formatPublicProductPricing } from '@/lib/pricing';
 import { ArrowRight, Filter, Search, X, Package } from 'lucide-react';
 
 export default function ProductsPublicPage() {
@@ -206,9 +207,18 @@ export default function ProductsPublicPage() {
                         <span className="text-ink-secondary">Minimum Order:</span>
                         <span className="text-ink font-medium">{p.moq}</span>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-ink-secondary">Commercial Basis:</span>
-                        <span className="text-forest font-semibold">{p.priceMode}</span>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-ink-secondary">Commercial Pricing:</span>
+                        {(() => {
+                          const pub = formatPublicProductPricing(p);
+                          return (
+                            <span className="text-forest font-semibold tabular-nums text-right">
+                              {pub.hasPublicPrice && pub.compactLabel
+                                ? pub.compactLabel
+                                : pub.fallbackLabel}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
 

@@ -11,6 +11,7 @@ import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
 import { QuoteRequestForm } from '@/components/public/QuoteRequestForm';
 import { Modal } from '@/components/ui/Modal';
 import { Product } from '@/types';
+import { formatPublicProductPricing } from '@/lib/pricing';
 import {
   ArrowRight,
   ShieldCheck,
@@ -486,6 +487,18 @@ export default function HomePage() {
                           <span>Packaging:</span>
                           <span className="font-medium text-ink truncate max-w-[140px]">{p.packaging}</span>
                         </div>
+                        {(() => {
+                          const pub = formatPublicProductPricing(p);
+                          if (!pub.hasPublicPrice || !pub.compactLabel) return null;
+                          return (
+                            <div className="flex justify-between gap-2 pt-0.5">
+                              <span>Pricing:</span>
+                              <span className="font-semibold text-forest tabular-nums text-right truncate">
+                                {pub.compactLabel}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="pt-3 mt-2 border-t border-hairline/60 flex items-center justify-between text-forest font-semibold text-[12.5px]">

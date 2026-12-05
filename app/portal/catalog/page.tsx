@@ -467,9 +467,13 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
                         <span>Pricing:</span>
                         {(() => {
                           const rate = formatProductRateSummary(p, caps.currency);
+                          const fallback =
+                            (p.priceMode || '').trim().toLowerCase() === 'calculated'
+                              ? 'Quote on Proforma'
+                              : p.priceMode || 'Request a Quote';
                           return (
                             <span className="text-forest font-semibold tabular-nums text-right">
-                              {rate.unitRateLabel || p.priceMode}
+                              {rate.unitRateLabel || fallback}
                             </span>
                           );
                         })()}

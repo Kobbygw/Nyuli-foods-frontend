@@ -69,6 +69,38 @@ export function formatProductRateSummary(
   return { unitRateLabel, cartonRateLabel, wholesaleLabel };
 }
 
+export function formatPublicProductPricing(product: Product): {
+  hasPublicPrice: boolean;
+  compactLabel: string | null;
+  ghs: ReturnType<typeof formatProductRateSummary>;
+  usd: ReturnType<typeof formatProductRateSummary>;
+  fallbackLabel: string;
+} {
+  const ghs = formatProductRateSummary(product, 'GHS');
+  const usd = formatProductRateSummary(product, 'USD');
+  const canShowPublic = Boolean(product.showPricePublic);
+
+  if (canShowPublic && (ghs.unitRateLabel || usd.unitRateLabel)) {
+    const parts = [ghs.unitRateLabel, usd.unitRateLabel].filter(Boolean) as string[];
+    return {
+      hasPublicPrice: true,
+      compactLabel: parts.join(' · '),
+      ghs,
+      usd,
+      fallbackLabel: '',
+    };
+  }
+
+  const isCalculatedMode = (product.priceMode || '').trim().toLowerCase() === 'calculated';
+  return {
+    hasPublicPrice: false,
+    compactLabel: null,
+    ghs,
+    usd,
+    fallbackLabel: isCalculatedMode ? 'Sign in for Pricing' : product.priceMode || 'Request a Quote',
+  };
+}
+
 export function calculateProductLine(
   product: Product,
   cartons: number,

@@ -28,6 +28,15 @@ export interface PublicProductDTO {
   shelf_life?: string;
   availability?: string;
   price_mode?: string;
+  pricing_unit?: string;
+  weight_per_carton?: number;
+  price_ghs?: number | null;
+  price_usd?: number | null;
+  wholesale_min_cartons?: number | null;
+  wholesale_price_ghs?: number | null;
+  wholesale_price_usd?: number | null;
+  show_price_public?: boolean;
+  hs_code?: string;
   published_public?: boolean;
 }
 

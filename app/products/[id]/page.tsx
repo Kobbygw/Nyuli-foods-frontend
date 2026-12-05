@@ -9,6 +9,7 @@ import { SpecSheetDownloadButton } from '@/components/public/SpecSheetDownloadBu
 import { Badge } from '@/components/ui/Badge';
 import { SITE_NAME, SITE_URL, fetchPublicProductById } from '@/lib/seo';
 import { resolveImageUrl } from '@/lib/transformers';
+import { formatMoney } from '@/lib/pricing';
 import { ArrowLeft, Package, ShieldCheck, Snowflake, Layers, Box } from 'lucide-react';
 
 interface PageProps {
@@ -106,6 +107,23 @@ async function ProductDetailContent({ id }: { id: string }) {
     ],
   };
 
+  const pricingUnit = product.pricing_unit || 'kg';
+  const publicPriceParts: string[] = [];
+  if (product.show_price_public) {
+    if (typeof product.price_ghs === 'number' && product.price_ghs > 0) {
+      publicPriceParts.push(`${formatMoney(product.price_ghs, 'GHS')} / ${pricingUnit}`);
+    }
+    if (typeof product.price_usd === 'number' && product.price_usd > 0) {
+      publicPriceParts.push(`${formatMoney(product.price_usd, 'USD')} / ${pricingUnit}`);
+    }
+  }
+  const pricingDisplayValue =
+    publicPriceParts.length > 0
+      ? publicPriceParts.join(' · ')
+      : (product.price_mode || '').trim().toLowerCase() === 'calculated'
+      ? 'Sign in for Pricing'
+      : product.price_mode || 'Request a Quote';
+
   const specRows = [
     { label: 'Category', value: product.category || 'Agricultural Produce', icon: Layers },
     { label: 'Processing', value: product.processing_type || 'Origin Processed', icon: ShieldCheck },
@@ -114,7 +132,7 @@ async function ProductDetailContent({ id }: { id: string }) {
     { label: 'Minimum Order (MOQ)', value: product.moq || 'Confirmed per order', icon: Package },
     { label: 'Storage Requirement', value: product.storage || 'Temperature controlled', icon: Snowflake },
     { label: 'Shelf Life', value: product.shelf_life || 'Per specification', icon: ShieldCheck },
-    { label: 'Pricing Basis', value: product.price_mode || 'Request a Quote', icon: Box },
+    { label: 'Commercial Pricing', value: pricingDisplayValue, icon: Box },
   ];
 
   return (

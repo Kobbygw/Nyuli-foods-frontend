@@ -22,6 +22,7 @@ export function ProductForm({ product }: ProductFormProps) {
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [name, setName] = useState(product?.name || '');
   const [category, setCategory] = useState(product?.category || 'Frozen Produce');
@@ -72,7 +73,7 @@ export function ProductForm({ product }: ProductFormProps) {
   const previewGhsCarton = parsedGhs ? parsedGhs * (isWeightUnit ? parsedWeight : 1) : null;
   const previewUsdCarton = parsedUsd ? parsedUsd * (isWeightUnit ? parsedWeight : 1) : null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !shortDesc.trim()) {
       showToast('Please fill in required fields.', 'error');
@@ -91,34 +92,42 @@ export function ProductForm({ product }: ProductFormProps) {
     const nextWholesaleUsd =
       isCalculated && Number(wholesalePriceUsd) > 0 ? Number(wholesalePriceUsd) : null;
 
-    saveProduct({
-      ...(product ? { id: product.id } : {}),
-      name: name.trim(),
-      category: category.trim(),
-      shortDesc: shortDesc.trim(),
-      fullDesc: fullDesc.trim(),
-      image: image.trim(),
-      processingType: processingType.trim(),
-      packaging: packaging.trim(),
-      moq: moq.trim(),
-      availability,
-      storage: storage.trim(),
-      hsCode: hsCode.trim(),
-      priceMode: isCalculated && (nextPriceGhs || nextPriceUsd) ? 'Calculated' : 'Request a Quote',
-      pricingUnit,
-      weightPerCarton: isWeightUnit ? parsedWeight : 1,
-      priceGhs: nextPriceGhs,
-      priceUsd: nextPriceUsd,
-      wholesaleMinCartons: nextWholesaleMin,
-      wholesalePriceGhs: nextWholesaleGhs,
-      wholesalePriceUsd: nextWholesaleUsd,
-      showPricePublic: isCalculated ? showPricePublic : false,
-      publishedBuyer,
-      publishedPublic,
-    });
+    setSaving(true);
+    try {
+      await saveProduct({
+        ...(product ? { id: product.id } : {}),
+        name: name.trim(),
+        category: category.trim(),
+        shortDesc: shortDesc.trim(),
+        fullDesc: fullDesc.trim(),
+        image: image.trim(),
+        processingType: processingType.trim(),
+        packaging: packaging.trim(),
+        moq: moq.trim(),
+        availability,
+        storage: storage.trim(),
+        hsCode: hsCode.trim(),
+        priceMode: isCalculated && (nextPriceGhs || nextPriceUsd) ? 'Calculated' : 'Request a Quote',
+        pricingUnit,
+        weightPerCarton: isWeightUnit ? parsedWeight : 1,
+        priceGhs: nextPriceGhs,
+        priceUsd: nextPriceUsd,
+        wholesaleMinCartons: nextWholesaleMin,
+        wholesalePriceGhs: nextWholesaleGhs,
+        wholesalePriceUsd: nextWholesaleUsd,
+        showPricePublic: isCalculated ? showPricePublic : false,
+        publishedBuyer,
+        publishedPublic,
+      });
 
-    showToast(product ? 'Product specifications updated.' : 'New product published.');
-    router.push('/admin/products');
+      showToast(product ? 'Product specifications updated.' : 'New product published.');
+      router.push('/admin/products');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save product.';
+      showToast(msg, 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -477,14 +486,19 @@ export function ProductForm({ product }: ProductFormProps) {
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-[13px] text-ink pt-1 cursor-pointer">
+            <label className="flex items-start gap-2.5 p-3 rounded border border-hairline bg-offwhite/70 text-[13px] text-ink cursor-pointer">
               <input
                 type="checkbox"
                 checked={showPricePublic}
                 onChange={(e) => setShowPricePublic(e.target.checked)}
-                className="accent-forest"
+                className="accent-forest mt-0.5"
               />
-              <span>Display unit price on the public storefront (default: Buyer Portal only)</span>
+              <span>
+                <strong className="font-semibold">Display unit price on the public website</strong>
+                <span className="block text-[12px] text-ink-secondary mt-0.5">
+                  When checked, visitors on the landing page and public catalog see your GHS/USD rates. When unchecked, rates appear only inside the signed-in Buyer Portal.
+                </span>
+              </span>
             </label>
           </div>
         )}
@@ -532,10 +546,11 @@ export function ProductForm({ product }: ProductFormProps) {
           </Link>
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium transition-colors shadow-xs cursor-pointer"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium transition-colors shadow-xs cursor-pointer disabled:opacity-50"
           >
-            <Save className="w-4 h-4" />
-            <span>{product ? 'Save Changes' : 'Publish Product'}</span>
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>{saving ? 'Saving...' : product ? 'Save Changes' : 'Publish Product'}</span>
           </button>
         </div>
       </div>
