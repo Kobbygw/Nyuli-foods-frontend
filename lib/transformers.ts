@@ -97,6 +97,15 @@ export function transformProduct(raw: any): Product {
     shelfLife: raw.shelfLife ?? raw.shelf_life ?? '24 Months at -18°C',
     availability: (raw.availability ?? 'In Stock') as ProductAvailability,
     priceMode: raw.priceMode ?? raw.price_mode ?? 'Request a Quote',
+    pricingUnit: (raw.pricingUnit ?? raw.pricing_unit ?? 'kg') as Product['pricingUnit'],
+    weightPerCarton: Number(raw.weightPerCarton ?? raw.weight_per_carton ?? 10),
+    priceGhs: raw.priceGhs ?? raw.price_ghs ?? null,
+    priceUsd: raw.priceUsd ?? raw.price_usd ?? null,
+    wholesaleMinCartons: raw.wholesaleMinCartons ?? raw.wholesale_min_cartons ?? null,
+    wholesalePriceGhs: raw.wholesalePriceGhs ?? raw.wholesale_price_ghs ?? null,
+    wholesalePriceUsd: raw.wholesalePriceUsd ?? raw.wholesale_price_usd ?? null,
+    showPricePublic: Boolean(raw.showPricePublic ?? raw.show_price_public ?? false),
+    hsCode: raw.hsCode ?? raw.hs_code ?? '',
     publishedBuyer: raw.publishedBuyer ?? raw.published_buyer ?? true,
     publishedPublic: raw.publishedPublic ?? raw.published_public ?? true,
   };
@@ -118,6 +127,15 @@ export function toBackendProduct(p: Partial<Product>): Record<string, any> {
   if (p.shelfLife !== undefined) result.shelf_life = p.shelfLife;
   if (p.availability !== undefined) result.availability = p.availability;
   if (p.priceMode !== undefined) result.price_mode = p.priceMode;
+  if (p.pricingUnit !== undefined) result.pricing_unit = p.pricingUnit;
+  if (p.weightPerCarton !== undefined) result.weight_per_carton = p.weightPerCarton;
+  if (p.priceGhs !== undefined) result.price_ghs = p.priceGhs;
+  if (p.priceUsd !== undefined) result.price_usd = p.priceUsd;
+  if (p.wholesaleMinCartons !== undefined) result.wholesale_min_cartons = p.wholesaleMinCartons;
+  if (p.wholesalePriceGhs !== undefined) result.wholesale_price_ghs = p.wholesalePriceGhs;
+  if (p.wholesalePriceUsd !== undefined) result.wholesale_price_usd = p.wholesalePriceUsd;
+  if (p.showPricePublic !== undefined) result.show_price_public = p.showPricePublic;
+  if (p.hsCode !== undefined) result.hs_code = p.hsCode;
   if (p.publishedBuyer !== undefined) result.published_buyer = p.publishedBuyer;
   if (p.publishedPublic !== undefined) result.published_public = p.publishedPublic;
   return result;
@@ -139,19 +157,41 @@ export function transformOrder(raw: any): Order {
     }
   }
 
+  const rawLineItems = Array.isArray(raw.line_items)
+    ? raw.line_items
+    : Array.isArray(raw.lineItems)
+    ? raw.lineItems
+    : [];
+  const lineItems = rawLineItems.map((item: any) => ({
+    productId: item.productId ?? item.product_id ?? '',
+    productName: item.productName ?? item.product_name ?? '',
+    hsCode: item.hsCode ?? item.hs_code ?? '',
+    packaging: item.packaging ?? 'Export Cartons',
+    cartons: Number(item.cartons ?? 0),
+    pricingUnit: item.pricingUnit ?? item.pricing_unit ?? 'kg',
+    unitsPerCarton: Number(item.unitsPerCarton ?? item.units_per_carton ?? 1),
+    totalUnits: Number(item.totalUnits ?? item.total_units ?? 0),
+    currency: (item.currency ?? raw.currency ?? 'USD') as CurrencyType,
+    unitPrice: item.unitPrice ?? item.unit_price ?? null,
+    pricePerCarton: item.pricePerCarton ?? item.price_per_carton ?? null,
+    lineTotal: item.lineTotal ?? item.line_total ?? null,
+    tierApplied: item.tierApplied ?? item.tier_applied ?? 'quote',
+  }));
+
   const rawLogistics = raw.logistics || {};
 
   return {
     id: raw.id || '',
     buyerId: raw.buyerId ?? raw.buyer_id ?? '',
     buyerCompany: raw.buyerCompany ?? raw.buyer_company ?? '',
+    buyerAccountType: (raw.buyerAccountType ?? raw.buyer_account_type ?? undefined) as AccountType | undefined,
     contactName: raw.contactName ?? raw.contact_name ?? '',
     product: raw.product || '',
     quantity: raw.quantity || '',
     orderDate: raw.orderDate ?? raw.order_date ?? '',
     destination: raw.destination || '',
     country: raw.country || '',
-    incoterm: raw.incoterm || 'CIF Port of Rotterdam',
+    incoterm: raw.incoterm || raw.deliveryMethod || raw.delivery_method || '',
     marketType: (raw.marketType ?? raw.market_type ?? 'international') as MarketType,
     currency: (raw.currency ?? 'USD') as CurrencyType,
     region: raw.region ?? '',
@@ -163,9 +203,20 @@ export function transformOrder(raw: any): Order {
     paymentStatus: (raw.paymentStatus ?? raw.payment_status ?? 'Unpaid') as PaymentStatus,
     orderTotal: raw.orderTotal ?? raw.order_total ?? 'Quote on Proforma',
     amountPaid: raw.amountPaid ?? raw.amount_paid ?? '—',
-    balance: raw.balance ?? raw.balance ?? '100% Outstanding',
+    balance: raw.balance ?? '100% Outstanding',
+    subtotalAmount: raw.subtotalAmount ?? raw.subtotal_amount ?? null,
+    totalAmount: raw.totalAmount ?? raw.total_amount ?? null,
+    paidAmount: Number(raw.paidAmount ?? raw.paid_amount ?? 0),
+    balanceAmount: raw.balanceAmount ?? raw.balance_amount ?? null,
     paymentRef: raw.paymentRef ?? raw.payment_ref ?? '',
     paymentDate: raw.paymentDate ?? raw.payment_date ?? '',
+    paymentProofPath: raw.paymentProofPath ?? raw.payment_proof_path ?? '',
+    paymentProofFilename: raw.paymentProofFilename ?? raw.payment_proof_filename ?? '',
+    hasPaymentProof: Boolean(
+      raw.hasPaymentProof ?? raw.has_payment_proof ?? (raw.payment_proof_path || raw.paymentProofPath)
+    ),
+    paymentMethodUsed: raw.paymentMethodUsed ?? raw.payment_method_used ?? '',
+    lineItems,
     logistics: {
       carrier: rawLogistics.carrier ?? raw.carrier ?? '',
       containerNo: rawLogistics.containerNo ?? rawLogistics.container_no ?? raw.container_no ?? '',
@@ -181,6 +232,7 @@ export function toBackendOrder(data: {
   buyerId: string;
   product: string;
   quantity: string;
+  items?: Array<{ productId: string; cartons: number }>;
   destination?: string;
   country?: string;
   incoterm?: string;
@@ -191,11 +243,15 @@ export function toBackendOrder(data: {
   city?: string;
   digitalAddress?: string;
   deliveryMethod?: string;
+  paymentMethodUsed?: string;
 }): Record<string, any> {
   return {
     buyer_id: data.buyerId,
     product: data.product,
     quantity: data.quantity,
+    items: data.items
+      ? data.items.map((i) => ({ product_id: i.productId, cartons: i.cartons }))
+      : undefined,
     destination: data.destination,
     country: data.country,
     incoterm: data.incoterm,
@@ -206,6 +262,7 @@ export function toBackendOrder(data: {
     city: data.city,
     digital_address: data.digitalAddress,
     delivery_method: data.deliveryMethod,
+    payment_method_used: data.paymentMethodUsed,
   };
 }
 
@@ -236,6 +293,12 @@ export function transformBuyer(raw: any): Buyer {
     pendingUpgradeCountry: raw.pendingUpgradeCountry ?? raw.pending_upgrade_country ?? null,
     pendingUpgradePort: raw.pendingUpgradePort ?? raw.pending_upgrade_port ?? null,
     pendingUpgradeWebsite: raw.pendingUpgradeWebsite ?? raw.pending_upgrade_website ?? null,
+    emailVerified:
+      raw.emailVerified !== undefined
+        ? raw.emailVerified
+        : raw.email_verified !== undefined
+        ? raw.email_verified
+        : null,
   };
 }
 
@@ -243,6 +306,7 @@ export function toBackendBuyerProfile(data: Partial<Buyer>): Record<string, any>
   const payload: Record<string, any> = {};
   if (data.company !== undefined) payload.company = data.company;
   if (data.contact !== undefined) payload.contact = data.contact;
+  if (data.buyerType !== undefined) payload.buyer_type = data.buyerType;
   if (data.accountType !== undefined) payload.account_type = data.accountType;
   if (data.phone !== undefined) payload.phone = data.phone;
   if (data.country !== undefined) payload.country = data.country;

@@ -4,7 +4,9 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
-import { Product } from '@/types';
+import { SpecSheetDownloadButton } from '@/components/public/SpecSheetDownloadButton';
+import { CurrencyType, Product } from '@/types';
+import { formatProductRateSummary } from '@/lib/pricing';
 import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import {
   ArrowRight,
@@ -27,6 +29,7 @@ export interface ProduceDetailModalProps {
   onInquire?: (productName: string) => void;
   onAddToCart?: (product: Product) => void;
   isBuyerPortal?: boolean;
+  currency?: CurrencyType;
 }
 
 export function ProduceDetailModal({
@@ -36,6 +39,7 @@ export function ProduceDetailModal({
   onInquire,
   onAddToCart,
   isBuyerPortal = false,
+  currency,
 }: ProduceDetailModalProps) {
   const [activeImage, setActiveImage] = useState<string>('');
   const [cachedProduct, setCachedProduct] = useState<Product | null>(product);
@@ -180,15 +184,41 @@ export function ProduceDetailModal({
               </span>
             </div>
             <div className="px-3.5 py-2 flex justify-between items-center">
-              <span className="text-ink-secondary font-medium">Commercial Terms:</span>
-              <span className="text-forest font-semibold text-right">
-                {activeProduct.priceMode}
-              </span>
+              <span className="text-ink-secondary font-medium">Commercial Pricing:</span>
+              {(() => {
+                const canShowPrice = isBuyerPortal || Boolean(activeProduct.showPricePublic);
+                const resolvedCurrency: CurrencyType =
+                  currency || (activeProduct.priceGhs && !activeProduct.priceUsd ? 'GHS' : 'USD');
+                const rate = canShowPrice
+                  ? formatProductRateSummary(activeProduct, resolvedCurrency)
+                  : null;
+                return (
+                  <span className="text-forest font-semibold text-right tabular-nums">
+                    {rate?.unitRateLabel ? (
+                      <>
+                        {rate.unitRateLabel}
+                        {rate.cartonRateLabel && (
+                          <span className="block text-[11px] font-normal text-ink-secondary">
+                            {rate.cartonRateLabel}
+                          </span>
+                        )}
+                        {rate.wholesaleLabel && (
+                          <span className="block text-[11px] font-medium text-forest">
+                            Bulk: {rate.wholesaleLabel}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      activeProduct.priceMode
+                    )}
+                  </span>
+                );
+              })()}
             </div>
           </div>
 
           {/* Action Buttons */}
-          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-wrap">
             {isBuyerPortal ? (
               <>
                 <button
@@ -199,12 +229,17 @@ export function ProduceDetailModal({
                   <ShoppingCart className="w-4 h-4" />
                   <span>Add to Order Cart</span>
                 </button>
+                <SpecSheetDownloadButton
+                  productId={activeProduct.id}
+                  productName={activeProduct.name}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl border border-hairline text-ink text-[12.5px] font-medium hover:border-forest hover:bg-offwhite transition-colors cursor-pointer"
+                />
                 <Link
                   href="/portal/checkout"
                   onClick={onClose}
                   className="text-center py-2.5 px-4 rounded-xl border border-hairline text-ink text-[13px] font-medium hover:border-forest hover:bg-offwhite transition-colors"
                 >
-                  Go to Checkout
+                  Checkout
                 </Link>
               </>
             ) : (
@@ -217,6 +252,11 @@ export function ProduceDetailModal({
                   <Send className="w-4 h-4" />
                   <span>Request Official Quotation</span>
                 </button>
+                <SpecSheetDownloadButton
+                  productId={activeProduct.id}
+                  productName={activeProduct.name}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl border border-hairline text-ink text-[12.5px] font-medium hover:border-forest hover:bg-offwhite transition-colors cursor-pointer"
+                />
                 <Link
                   href="/login"
                   className="text-center py-2.5 px-4 rounded-xl border border-hairline text-ink text-[13px] font-medium hover:border-forest hover:bg-offwhite transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"

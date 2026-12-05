@@ -1,17 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { Order } from '@/types';
 import { Badge } from '@/components/ui/Badge';
+import { OrderMessageThread } from '@/components/orders/OrderMessageThread';
+import { ColdChainTelemetryPanel } from '@/components/orders/ColdChainTelemetryPanel';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { SHIPMENT_MILESTONES, DOMESTIC_MILESTONES, DOCUMENT_TYPES } from '@/lib/constants';
+import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
+import { formatMoney } from '@/lib/pricing';
 import { MilestoneIndex, PaymentStatus, DocumentType } from '@/types';
-import { ArrowLeft, Upload, Trash2, Download, Save, Ship, CreditCard, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Upload, Download, Save, Ship, Truck, Plane, Store, CreditCard, Loader2, AlertCircle, RefreshCw, FileDown } from 'lucide-react';
 
 export default function AdminOrderDetailPage() {
   const params = useParams();
@@ -56,12 +59,13 @@ export default function AdminOrderDetailPage() {
   const buyer = buyers.find((b) => b.id === order?.buyerId);
   const orderDocs = documents.filter((d) => d.orderId === order?.id);
 
-  const isDomestic = order?.marketType === 'domestic';
-  const activeMilestones = isDomestic ? DOMESTIC_MILESTONES : SHIPMENT_MILESTONES;
+  const profile = useMemo(() => resolveOrderFulfillment(order, buyer), [order, buyer]);
+  const isDomestic = profile.isDomestic;
+  const activeMilestones = profile.milestones;
 
   // Milestone Form State
   const [selectedMilestone, setSelectedMilestone] = useState<MilestoneIndex>(0);
-  const [location, setLocation] = useState('Port of Tema, Ghana');
+  const [location, setLocation] = useState('');
   const [note, setNote] = useState('');
   const [notifyBuyer, setNotifyBuyer] = useState(true);
   const [updatingMilestone, setUpdatingMilestone] = useState(false);
@@ -78,29 +82,57 @@ export default function AdminOrderDetailPage() {
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('Unpaid');
   const [paymentRef, setPaymentRef] = useState('');
   const [paymentDate, setPaymentDate] = useState('');
+  const [paidAmountInput, setPaidAmountInput] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null);
 
-  // Doc Upload State
-  const [docType, setDocType] = useState<DocumentType>('Phytosanitary Certificate');
+  // Doc Upload State — strictly scoped to the buyer's 4-tier allowed document types
+  const [docType, setDocType] = useState<DocumentType>(profile.defaultDocType);
   const [docFile, setDocFile] = useState<File | null>(null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Synchronize local form inputs whenever the order updates
+  // Synchronize local form inputs ONLY when the underlying order data or buyer tier actually changes
+  const orderSyncSignature = order
+    ? [
+        order.id,
+        order.milestoneIndex,
+        order.logistics?.carrier || '',
+        order.logistics?.containerNo || '',
+        order.logistics?.trackingRef || '',
+        order.logistics?.dispatchDate || '',
+        order.logistics?.eta || '',
+        order.paymentStatus || '',
+        order.paymentRef || '',
+        order.paymentDate || '',
+        order.paidAmount ?? '',
+        profile.tierKey,
+        profile.isDepotPickup ? 'pickup' : 'delivery',
+      ].join('|')
+    : '';
+
   useEffect(() => {
-    if (order) {
-      setSelectedMilestone((order.milestoneIndex as MilestoneIndex) ?? 0);
-      setCarrier(order.logistics?.carrier || '');
-      setContainerNo(order.logistics?.containerNo || '');
-      setTrackingRef(order.logistics?.trackingRef || '');
-      setDispatchDate(order.logistics?.dispatchDate || '');
-      setEta(order.logistics?.eta || '');
-      setPaymentStatus((order.paymentStatus as PaymentStatus) || 'Unpaid');
-      setPaymentRef(order.paymentRef || '');
-      setPaymentDate(order.paymentDate || '');
-    }
-  }, [order]);
+    if (!order) return;
+    const clampedMilestone = Math.min(
+      order.milestoneIndex ?? 0,
+      profile.milestones.length - 1
+    ) as MilestoneIndex;
+    setSelectedMilestone(clampedMilestone);
+    setCarrier(order.logistics?.carrier || '');
+    setContainerNo(order.logistics?.containerNo || '');
+    setTrackingRef(order.logistics?.trackingRef || '');
+    setDispatchDate(order.logistics?.dispatchDate || '');
+    setEta(order.logistics?.eta || '');
+    setPaymentStatus((order.paymentStatus as PaymentStatus) || 'Unpaid');
+    setPaymentRef(order.paymentRef || '');
+    setPaymentDate(order.paymentDate || '');
+    setPaidAmountInput(order.paidAmount && order.paidAmount > 0 ? String(order.paidAmount) : '');
+    setDocType((prev) =>
+      profile.allowedDocTypes.includes(prev) ? prev : profile.defaultDocType
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderSyncSignature]);
 
   const handleManualSync = async () => {
     if (!id) return;
@@ -166,12 +198,23 @@ export default function AdminOrderDetailPage() {
     setUpdatingMilestone(true);
     try {
       const milestoneLabel = activeMilestones[selectedMilestone] || 'Updated';
-      updateMilestone(order.id, selectedMilestone, location, note.trim(), notifyBuyer);
+      const resolvedLocation =
+        location.trim() ||
+        (profile.isDomestic
+          ? 'NYULI Packhouse, Kumasi'
+          : profile.isAirParcel
+          ? 'Kotoka International Airport, Accra'
+          : 'Port of Tema, Ghana');
+      const updated = await updateMilestone(
+        order.id,
+        selectedMilestone,
+        resolvedLocation,
+        note.trim(),
+        notifyBuyer
+      );
+      setFetchedOrder(updated);
       showToast(`Order status updated to "${milestoneLabel}".`);
       setNote('');
-      // Refresh local copy
-      const refreshed = await api.orders.get(order.id);
-      if (refreshed) setFetchedOrder(refreshed);
     } catch (err: any) {
       showToast(err?.message || 'Failed to update milestone status.', 'error');
     } finally {
@@ -183,16 +226,15 @@ export default function AdminOrderDetailPage() {
     e.preventDefault();
     setSavingLogistics(true);
     try {
-      updateLogistics(order.id, {
+      const updated = await updateLogistics(order.id, {
         carrier,
         containerNo,
         trackingRef,
         dispatchDate,
         eta,
       });
+      setFetchedOrder(updated);
       showToast('Logistics and container tracking information saved.');
-      const refreshed = await api.orders.get(order.id);
-      if (refreshed) setFetchedOrder(refreshed);
     } catch (err: any) {
       showToast(err?.message || 'Failed to save logistics details.', 'error');
     } finally {
@@ -204,14 +246,18 @@ export default function AdminOrderDetailPage() {
     e.preventDefault();
     setSavingPayment(true);
     try {
-      updatePayment(order.id, {
+      const parsedPaid =
+        paidAmountInput.trim() !== '' && !Number.isNaN(Number(paidAmountInput))
+          ? Number(paidAmountInput)
+          : undefined;
+      const updated = await updatePayment(order.id, {
         status: paymentStatus,
         ref: paymentRef,
         date: paymentDate,
+        paidAmount: parsedPaid,
       });
+      setFetchedOrder(updated);
       showToast(`Payment record updated to "${paymentStatus}".`);
-      const refreshed = await api.orders.get(order.id);
-      if (refreshed) setFetchedOrder(refreshed);
     } catch (err: any) {
       showToast(err?.message || 'Failed to update payment record.', 'error');
     } finally {
@@ -266,9 +312,23 @@ export default function AdminOrderDetailPage() {
     }
   };
 
+  const handleDownloadPdf = async (docType: 'proforma' | 'invoice' | 'packing_list') => {
+    if (!order || downloadingPdf) return;
+    setDownloadingPdf(docType);
+    try {
+      await api.orders.downloadPdf(order.id, docType);
+      showToast('Branded trade document PDF downloaded.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to generate PDF.';
+      showToast(msg, 'error');
+    } finally {
+      setDownloadingPdf(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/admin/orders"
           className="inline-flex items-center gap-1.5 text-[13px] text-forest font-medium hover:underline"
@@ -277,15 +337,48 @@ export default function AdminOrderDetailPage() {
           <span>Back to Orders Registry</span>
         </Link>
 
-        <button
-          type="button"
-          onClick={handleManualSync}
-          disabled={syncing}
-          className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-forest'}`} />
-          <span>{syncing ? 'Syncing...' : 'Sync Live'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {profile.allowProformaPdf && (
+            <button
+              type="button"
+              onClick={() => handleDownloadPdf('proforma')}
+              disabled={Boolean(downloadingPdf)}
+              className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5 text-forest" />
+              <span>{downloadingPdf === 'proforma' ? 'Generating...' : 'Proforma PDF'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleDownloadPdf('invoice')}
+            disabled={Boolean(downloadingPdf)}
+            className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 text-forest" />
+            <span>
+              {downloadingPdf === 'invoice' ? 'Generating...' : profile.invoicePdfLabel}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownloadPdf('packing_list')}
+            disabled={Boolean(downloadingPdf)}
+            className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 text-forest" />
+            <span>{downloadingPdf === 'packing_list' ? 'Generating...' : 'Packing List'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleManualSync}
+            disabled={syncing}
+            className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-forest'}`} />
+            <span>{syncing ? 'Syncing...' : 'Sync Live'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Top Order & Buyer Summary */}
@@ -294,23 +387,86 @@ export default function AdminOrderDetailPage() {
           <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
             <h2 className="font-heading font-semibold text-[22px] text-ink">{order.id}</h2>
             <span className="text-[11px] font-bold uppercase tracking-wider text-forest bg-sage/60 px-2 py-0.5 rounded">
-              {isDomestic ? 'Ghana Domestic' : 'Ocean Export'}
+              {profile.shortBadge}
             </span>
             <Badge status={order.statusLabel} />
             <Badge status={order.paymentStatus} />
           </div>
           <p className="text-[14px] text-ink-secondary">
-            {order.product} · <strong className="text-ink tabular-nums">{order.quantity}</strong> · Ordered {order.orderDate} · {isDomestic ? 'Delivery Point:' : 'Discharge Port:'} <strong className="text-ink">{order.destination}</strong>
+            {order.product} · <strong className="text-ink tabular-nums">{order.quantity}</strong> · Ordered {order.orderDate} · {profile.destinationLabel}: <strong className="text-ink">{order.destination || '—'}</strong>
           </p>
         </div>
 
         <div className="bg-offwhite border border-hairline rounded px-4 py-3 text-[13px] shrink-0">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-forest mb-0.5">
+            {profile.tierLabel}
+          </p>
           <p className="font-semibold text-ink">{buyer?.company || order.buyerCompany}</p>
           <p className="text-ink-secondary">
             {buyer?.contact || order.contactName} · {buyer?.email || order.country}
           </p>
         </div>
       </div>
+
+      {/* Itemized Produce Schedule (when structured line items exist) */}
+      {order.lineItems && order.lineItems.length > 0 && (
+        <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
+          <div className="px-6 py-3.5 border-b border-hairline flex items-center justify-between">
+            <h3 className="font-heading font-semibold text-[15px] text-ink">
+              Itemized Produce Schedule
+            </h3>
+            <span className="text-[12px] text-ink-secondary tabular-nums">
+              {order.lineItems.length} line{order.lineItems.length === 1 ? '' : 's'} · {profile.currency}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[13px]">
+              <thead className="bg-offwhite border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">
+                <tr>
+                  <th className="py-2.5 px-6 font-semibold">Commodity</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Cartons</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Net Qty</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Unit Rate</th>
+                  <th className="py-2.5 px-6 font-semibold text-right">Line Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hairline">
+                {order.lineItems.map((item, idx) => (
+                  <tr key={`${item.productId}-${idx}`}>
+                    <td className="py-3 px-6">
+                      <span className="font-medium text-ink">{item.productName}</span>
+                      {item.tierApplied === 'wholesale' && (
+                        <span className="ml-2 text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage/60 px-1.5 py-0.5 rounded">
+                          Wholesale
+                        </span>
+                      )}
+                      {item.hsCode && (
+                        <span className="block text-[11px] text-ink-secondary font-mono">
+                          HS {item.hsCode}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right tabular-nums text-ink">{item.cartons}</td>
+                    <td className="py-3 px-4 text-right tabular-nums text-ink-secondary">
+                      {item.totalUnits} {item.pricingUnit}
+                    </td>
+                    <td className="py-3 px-4 text-right tabular-nums text-ink-secondary">
+                      {item.unitPrice !== null
+                        ? `${formatMoney(item.unitPrice, profile.currency)} / ${item.pricingUnit}`
+                        : 'Quote'}
+                    </td>
+                    <td className="py-3 px-6 text-right tabular-nums font-semibold text-ink">
+                      {item.lineTotal !== null
+                        ? formatMoney(item.lineTotal, profile.currency)
+                        : 'Quote'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Status Controller + Document Manager */}
@@ -348,6 +504,7 @@ export default function AdminOrderDetailPage() {
                     type="text"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
+                    placeholder={profile.locationPlaceholder}
                     className="input-field"
                   />
                 </div>
@@ -360,7 +517,7 @@ export default function AdminOrderDetailPage() {
                 <textarea
                   rows={2}
                   required
-                  placeholder="e.g. Phytosanitary inspection completed by PPRSD. Reefer container sealed and transferred to quay."
+                  placeholder={profile.notePlaceholder}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   className="input-field"
@@ -390,11 +547,16 @@ export default function AdminOrderDetailPage() {
             </form>
           </div>
 
-          {/* Document Management */}
+          {/* Document Management (Scoped to Buyer Tier) */}
           <div className="bg-white border border-hairline rounded p-6 space-y-5 shadow-2xs">
-            <h3 className="font-heading font-semibold text-[16px] text-ink">
-              Export Compliance Documents
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-heading font-semibold text-[16px] text-ink">
+                {profile.documentsTitle}
+              </h3>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary bg-offwhite border border-hairline px-2 py-0.5 rounded">
+                {profile.allowedDocTypes.length} eligible types
+              </span>
+            </div>
 
             <form
               onSubmit={handleDocUpload}
@@ -406,7 +568,7 @@ export default function AdminOrderDetailPage() {
                   onChange={(e) => setDocType(e.target.value as DocumentType)}
                   className="input-field"
                 >
-                  {DOCUMENT_TYPES.map((t) => (
+                  {profile.allowedDocTypes.map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
@@ -444,7 +606,7 @@ export default function AdminOrderDetailPage() {
             <div className="divide-y divide-hairline border-t border-hairline">
               {orderDocs.length === 0 ? (
                 <p className="py-4 text-[13.5px] text-ink-secondary">
-                  No documents uploaded for this order yet.
+                  {profile.emptyDocsHint}
                 </p>
               ) : (
                 orderDocs.map((d) => (
@@ -480,6 +642,18 @@ export default function AdminOrderDetailPage() {
               )}
             </div>
           </div>
+
+          <ColdChainTelemetryPanel
+            orderId={order.id}
+            defaultContainerNo={order.logistics?.containerNo}
+            defaultCarrier={order.logistics?.carrier}
+            defaultCargo={order.product}
+            defaultRoute={`Kumasi -> ${order.destination}`}
+            defaultEta={order.logistics?.eta}
+            isAdmin={true}
+          />
+
+          <OrderMessageThread orderId={order.id} currentRole="admin" />
         </div>
 
         {/* Right Column: Logistics Details + Payment Records */}
@@ -487,20 +661,28 @@ export default function AdminOrderDetailPage() {
           {/* Logistics Management Form */}
           <div className="bg-white border border-hairline rounded p-6 shadow-2xs">
             <div className="flex items-center gap-2 mb-4">
-              <Ship className="w-4 h-4 text-forest" />
+              {profile.isDepotPickup ? (
+                <Store className="w-4 h-4 text-forest" />
+              ) : profile.isDomestic ? (
+                <Truck className="w-4 h-4 text-forest" />
+              ) : profile.isAirParcel ? (
+                <Plane className="w-4 h-4 text-forest" />
+              ) : (
+                <Ship className="w-4 h-4 text-forest" />
+              )}
               <h3 className="font-heading font-semibold text-[16px] text-ink">
-                {isDomestic ? 'Road Delivery Logistics' : 'Carrier & Vessel Information'}
+                {profile.logisticsCardTitle}
               </h3>
             </div>
 
             <form onSubmit={handleLogisticsSave} className="space-y-3.5">
               <div>
                 <label className="block text-[12px] font-medium text-ink-secondary mb-1">
-                  {isDomestic ? 'Road Carrier / Logistics Fleet' : 'Carrier / Shipping Line'}
+                  {profile.carrierLabel}
                 </label>
                 <input
                   type="text"
-                  placeholder={isDomestic ? 'e.g. NYULI Cold Fleet Van 02' : 'e.g. Maersk Line'}
+                  placeholder={profile.carrierPlaceholder}
                   value={carrier}
                   onChange={(e) => setCarrier(e.target.value)}
                   className="input-field"
@@ -509,11 +691,11 @@ export default function AdminOrderDetailPage() {
 
               <div>
                 <label className="block text-[12px] font-medium text-ink-secondary mb-1">
-                  {isDomestic ? 'Delivery Van Reg / Plate No' : 'Container Number'}
+                  {profile.unitIdLabel}
                 </label>
                 <input
                   type="text"
-                  placeholder={isDomestic ? 'e.g. GE-4920-24' : 'e.g. MSKU 482910-4'}
+                  placeholder={profile.unitIdPlaceholder}
                   value={containerNo}
                   onChange={(e) => setContainerNo(e.target.value)}
                   className="input-field tabular-nums"
@@ -522,11 +704,11 @@ export default function AdminOrderDetailPage() {
 
               <div>
                 <label className="block text-[12px] font-medium text-ink-secondary mb-1">
-                  {isDomestic ? 'Delivery Waybill Reference' : 'Carrier Tracking Reference'}
+                  {profile.trackingRefLabel}
                 </label>
                 <input
                   type="text"
-                  placeholder={isDomestic ? 'e.g. WB-ACC-2026-08' : 'e.g. MAE-GH-992041'}
+                  placeholder={profile.trackingRefPlaceholder}
                   value={trackingRef}
                   onChange={(e) => setTrackingRef(e.target.value)}
                   className="input-field tabular-nums"
@@ -536,7 +718,7 @@ export default function AdminOrderDetailPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[12px] font-medium text-ink-secondary mb-1">
-                    {isDomestic ? 'Dispatch Schedule' : 'Dispatch Date'}
+                    {profile.dispatchLabel}
                   </label>
                   <input
                     type="date"
@@ -547,7 +729,7 @@ export default function AdminOrderDetailPage() {
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-ink-secondary mb-1">
-                    {isDomestic ? 'Expected Delivery' : 'Estimated Arrival (ETA)'}
+                    {profile.etaLabel}
                   </label>
                   <input
                     type="date"
@@ -587,6 +769,40 @@ export default function AdminOrderDetailPage() {
               </h3>
             </div>
 
+            <div className="mb-4 p-3 rounded bg-offwhite border border-hairline text-[12.5px] space-y-1">
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Order Total:</span>
+                <span className="font-semibold text-ink tabular-nums">{order.orderTotal}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Recorded Paid:</span>
+                <span className="text-ink tabular-nums">{order.amountPaid}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-secondary">Balance Due:</span>
+                <span className="font-semibold text-forest tabular-nums">{order.balance}</span>
+              </div>
+              {order.hasPaymentProof && (
+                <div className="pt-1.5 mt-1.5 border-t border-hairline flex justify-between items-center">
+                  <span className="text-ink-secondary">Buyer Receipt:</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      api.orders
+                        .downloadPaymentProof(order.id, order.paymentProofFilename || 'receipt.pdf')
+                        .catch((err) =>
+                          showToast(err instanceof Error ? err.message : 'Download failed', 'error')
+                        )
+                    }
+                    className="text-forest font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{order.paymentProofFilename || 'Download Receipt'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <form onSubmit={handlePaymentSave} className="space-y-3.5">
               <div>
                 <label className="block text-[12px] font-medium text-ink-secondary mb-1">
@@ -598,14 +814,30 @@ export default function AdminOrderDetailPage() {
                   className="input-field"
                 >
                   <option value="Unpaid">Unpaid</option>
-                  <option value="Deposit Paid">Deposit Paid (50%)</option>
+                  <option value="Proof Submitted">Proof Submitted (Verify)</option>
+                  <option value="Deposit Paid">Deposit Paid</option>
                   <option value="Paid in Full">Paid in Full (100%)</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[12px] font-medium text-ink-secondary mb-1">
-                  Wire Transfer Reference
+                  Exact Amount Received ({order.currency || (isDomestic ? 'GHS' : 'USD')})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder={order.totalAmount ? String(order.totalAmount) : 'Optional exact amount'}
+                  value={paidAmountInput}
+                  onChange={(e) => setPaidAmountInput(e.target.value)}
+                  className="input-field tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-ink-secondary mb-1">
+                  MoMo / Bank / Wire Reference
                 </label>
                 <input
                   type="text"

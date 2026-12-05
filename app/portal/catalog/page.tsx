@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
+import { formatProductRateSummary } from '@/lib/pricing';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
@@ -82,9 +83,17 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="font-heading font-semibold text-[22px] text-ink">Product Catalog</h2>
+          <h2 className="font-heading font-semibold text-[22px] text-ink">
+            {caps.navLabels.catalog}
+          </h2>
           <p className="text-[13.5px] text-ink-secondary mt-0.5">
-            Explore our available agricultural products and submit your order requirements.
+            {caps.isDomestic
+              ? caps.isIndividual
+                ? 'Browse fresh and frozen produce priced in GHS for Ghana cold-chain delivery or Kumasi depot pickup.'
+                : 'Browse wholesale produce priced in GHS with bulk carton tiers and Ghana cold-chain distribution.'
+              : caps.isIndividual
+              ? 'Browse export-grade produce priced in USD for personal air express delivery (up to 20 cartons per order).'
+              : 'Browse commercial export produce priced in USD with bulk container tiers and full phytosanitary compliance.'}
           </p>
         </div>
         <div className="text-[12.5px] text-ink-muted">
@@ -273,12 +282,7 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
                         : 'text-ink-muted hover:bg-offwhite hover:text-ink'
                     )}
                   >
-                    <span className="flex items-center gap-2">
-                      {opt.value === 'In Stock' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
-                      {opt.value === 'Seasonal' && <span className="w-2 h-2 rounded-full bg-amber-500" />}
-                      {opt.value === 'Out of Stock' && <span className="w-2 h-2 rounded-full bg-slate-400" />}
-                      {opt.label}
-                    </span>
+                    <span className="truncate">{opt.label}</span>
                     <span className={cn('text-[11px] tabular-nums', isSelected ? 'text-white/80' : 'text-ink-secondary')}>
                       {count}
                     </span>
@@ -461,7 +465,14 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
                       </div>
                       <div className="flex justify-between">
                         <span>Pricing:</span>
-                        <span className="text-forest font-semibold">{p.priceMode}</span>
+                        {(() => {
+                          const rate = formatProductRateSummary(p, caps.currency);
+                          return (
+                            <span className="text-forest font-semibold tabular-nums text-right">
+                              {rate.unitRateLabel || p.priceMode}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -491,6 +502,7 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
         isOpen={Boolean(inspectProduct)}
         onClose={() => setInspectProduct(null)}
         isBuyerPortal={true}
+        currency={caps.currency}
         onAddToCart={(prod) => {
           addToCartWithQty(prod.id, caps.defaultCartonQty, prod.packaging);
           showToast(

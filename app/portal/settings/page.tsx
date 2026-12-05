@@ -20,6 +20,7 @@ import {
   AlertTriangle,
   MapPin,
   Truck,
+  Plane,
   Save,
   ArrowUpRight,
 } from 'lucide-react';
@@ -32,8 +33,12 @@ export default function BuyerSettingsPage() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingFulfillment, setSavingFulfillment] = useState(false);
 
-  // Active buyer profile resolved from authenticated session or store
-  const buyer = buyers.find((b) => b.id === user.buyerId) || buyers[0];
+  // Active buyer profile strictly scoped to the authenticated buyer (never falls back to another buyer)
+  const buyer = buyers.find(
+    (b) =>
+      (user.buyerId && b.id === user.buyerId) ||
+      (user.role === 'buyer' && user.email && b.email.toLowerCase() === user.email.toLowerCase())
+  );
   const caps = getBuyerCapabilities(buyer);
   const isDomestic = caps.isDomestic;
   const isIndividual = caps.isIndividual;
@@ -101,9 +106,9 @@ export default function BuyerSettingsPage() {
   const [website, setWebsite] = useState(buyer?.website || '');
 
   // Fulfillment & Logistics State
-  const [port, setPort] = useState(buyer?.port || PORTS_OF_DESTINATION[0]);
-  const [region, setRegion] = useState(buyer?.region || GHANA_REGIONS[0]);
-  const [city, setCity] = useState(buyer?.city || GHANA_MAJOR_CITIES[0]);
+  const [port, setPort] = useState(buyer?.port || '');
+  const [region, setRegion] = useState(buyer?.region || '');
+  const [city, setCity] = useState(buyer?.city || '');
   const [digitalAddress, setDigitalAddress] = useState(buyer?.digitalAddress || '');
 
   // Synchronize state when buyer data updates
@@ -115,9 +120,9 @@ export default function BuyerSettingsPage() {
       setPhone(buyer.phone || '');
       setCountry(buyer.country || '');
       setWebsite(buyer.website || '');
-      setPort(buyer.port || PORTS_OF_DESTINATION[0]);
-      setRegion(buyer.region || GHANA_REGIONS[0]);
-      setCity(buyer.city || GHANA_MAJOR_CITIES[0]);
+      setPort(buyer.port || '');
+      setRegion(buyer.region || '');
+      setCity(buyer.city || '');
       setDigitalAddress(buyer.digitalAddress || '');
     }
   }, [buyer, user.email]);
@@ -154,11 +159,17 @@ export default function BuyerSettingsPage() {
           digitalAddress,
         });
         showToast('Ghana domestic delivery address saved successfully.');
+      } else if (isIndividual) {
+        await updateBuyerProfile(buyer.id, {
+          port,
+          city: port,
+        });
+        showToast('Saved international delivery address updated.');
       } else {
         await updateBuyerProfile(buyer.id, {
           port,
         });
-        showToast(`Default ocean discharge port set to ${port}.`);
+        showToast(`Default discharge port set to ${port}.`);
       }
     } catch (err: any) {
       showToast(err?.message || 'Failed to update fulfillment destination.', 'error');
@@ -237,35 +248,25 @@ export default function BuyerSettingsPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5 text-[12.5px]">
           <div className="bg-sand/30 p-3 rounded border border-hairline/60">
             <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Account ID</div>
-            <div className="font-mono font-medium text-ink mt-0.5">{buyer?.id || 'buy-current'}</div>
+            <div className="font-mono font-medium text-ink mt-0.5">{buyer?.id || '—'}</div>
           </div>
-          <div className="bg-sand/30 p-3 rounded border border-hairline/60">
+          <div className="bg-offwhite/70 p-3 rounded border border-hairline/60">
             <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Account Type</div>
             <div className="font-medium text-ink mt-0.5">
               {isIndividual ? 'Individual' : 'Company / Business'}
             </div>
           </div>
-          <div className="bg-sand/30 p-3 rounded border border-hairline/60">
+          <div className="bg-offwhite/70 p-3 rounded border border-hairline/60">
             <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Market</div>
             <div className="font-medium text-ink mt-0.5">
               {isDomestic ? 'Ghana Domestic' : 'International'}
             </div>
           </div>
-          <div className="bg-sand/30 p-3 rounded border border-hairline/60">
+          <div className="bg-offwhite/70 p-3 rounded border border-hairline/60">
             <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Registered Date</div>
             <div className="font-medium text-ink mt-0.5">{buyer?.registeredDate || '—'}</div>
           </div>
         </div>
-
-        {buyer?.internalNotes && (
-          <div className="mt-4 p-3 bg-forest/5 border border-forest/15 rounded text-[12.5px] text-forest-dark flex items-start gap-2">
-            <Shield className="w-4 h-4 shrink-0 text-forest mt-0.5" />
-            <div>
-              <span className="font-semibold">KYC Verification Record: </span>
-              {buyer.internalNotes}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* 2. Personal or Company Profile */}
@@ -312,7 +313,7 @@ export default function BuyerSettingsPage() {
               type="email"
               value={email}
               disabled
-              className="input-field bg-sand/30 text-ink-secondary cursor-not-allowed"
+              className="input-field bg-offwhite/70 text-ink-secondary cursor-not-allowed"
               title="Email address is linked to your security login credentials."
             />
           </div>
@@ -327,14 +328,13 @@ export default function BuyerSettingsPage() {
             />
           </div>
           <div>
-            <label className="block text-[12.5px] font-medium text-ink mb-1">Country</label>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">Country (Market Lock)</label>
             <input
               type="text"
               value={country}
-              onChange={(e) => setCountry(e.target.value)}
-              required
-              className="input-field"
-              placeholder="e.g. Ghana, United Kingdom, Netherlands"
+              disabled
+              className="input-field bg-offwhite/70 text-ink-secondary cursor-not-allowed"
+              title="Country is tied to your verified fulfillment market. Use Account Upgrade or contact NYULI Operations to change market."
             />
           </div>
           {!isIndividual && (
@@ -377,19 +377,27 @@ export default function BuyerSettingsPage() {
         <div className="flex items-center gap-2 mb-3">
           {isDomestic ? (
             <Truck className="w-4 h-4 text-forest" />
+          ) : isIndividual ? (
+            <Plane className="w-4 h-4 text-forest" />
           ) : (
             <Ship className="w-4 h-4 text-forest" />
           )}
           <h3 className="font-heading font-semibold text-[16px] text-ink">
             {isDomestic
               ? 'Ghana Domestic Delivery Coordinates'
+              : isIndividual
+              ? 'International Air Parcel Delivery Address'
               : 'Saved Destination Port (Ex-Port of Tema)'}
           </h3>
         </div>
 
         <p className="text-[13px] text-ink-secondary mb-4">
           {isDomestic
-            ? 'Default road delivery address and GhanaPost GPS coordinates for cold-chain van distribution to your premises.'
+            ? isIndividual
+              ? 'Default Ghana address and GhanaPost GPS coordinates for cold-chain delivery or depot pickup.'
+              : 'Default road delivery address and GhanaPost GPS coordinates for cold-chain van distribution to your premises.'
+            : isIndividual
+            ? 'Default overseas city and street address used when calculating air-express parcel deliveries.'
             : 'Default discharge port used for ocean container freight calculations ex-Port of Tema.'}
         </p>
 
@@ -405,6 +413,7 @@ export default function BuyerSettingsPage() {
                   onChange={(e) => setRegion(e.target.value)}
                   className="input-field"
                 >
+                  <option value="">Select Ghana region...</option>
                   {GHANA_REGIONS.map((r) => (
                     <option key={r} value={r}>
                       {r}
@@ -421,6 +430,7 @@ export default function BuyerSettingsPage() {
                   onChange={(e) => setCity(e.target.value)}
                   className="input-field"
                 >
+                  <option value="">Select city / town...</option>
                   {GHANA_MAJOR_CITIES.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -464,6 +474,7 @@ export default function BuyerSettingsPage() {
                 onChange={(e) => setPort(e.target.value)}
                 className="input-field sm:w-[360px]"
               >
+                <option value="">Select destination port...</option>
                 {!PORTS_OF_DESTINATION.includes(
                   port as (typeof PORTS_OF_DESTINATION)[number]
                 ) &&

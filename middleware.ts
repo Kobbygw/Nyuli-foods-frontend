@@ -22,7 +22,6 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const token = request.cookies.get('nyuli_access_token')?.value;
-  const devSession = request.cookies.get('nyuli_session')?.value;
 
   let isAuthenticated = false;
   let hadExpiredToken = false;
@@ -34,7 +33,8 @@ export function middleware(request: NextRequest) {
       const isExpired = payload.exp && payload.exp * 1000 < Date.now();
       if (!isExpired) {
         isAuthenticated = true;
-        userRole = payload.role || devSession || 'buyer';
+        // Derive role strictly from JWT claim; default to 'buyer' (never escalate via unsigned cookie)
+        userRole = payload.role === 'admin' ? 'admin' : 'buyer';
       } else {
         hadExpiredToken = true;
       }
@@ -57,7 +57,7 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // Protect /admin routes (restricted to Admin role)
+  // Protect /admin routes (strictly restricted to Admin role)
   if (pathname.startsWith('/admin')) {
     if (!isAuthenticated) {
       const loginUrl = new URL('/login', request.url);
@@ -72,7 +72,7 @@ export function middleware(request: NextRequest) {
       }
       return res;
     }
-    if (userRole === 'buyer') {
+    if (userRole !== 'admin') {
       return NextResponse.redirect(new URL('/portal/dashboard', request.url));
     }
   }

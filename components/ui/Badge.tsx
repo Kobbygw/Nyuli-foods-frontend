@@ -42,6 +42,7 @@ export function Badge({ status, variant, className, children, ...props }: BadgeP
       s === 'pending admin approval' ||
       s === 'pending confirmation' ||
       s === 'pending' ||
+      s === 'proof submitted' ||
       s === 'deposit paid' ||
       s === 'in progress'
     ) {

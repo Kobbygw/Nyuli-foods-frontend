@@ -6,6 +6,7 @@ import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { Badge } from '@/components/ui/Badge';
 import { api } from '@/lib/api';
+import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Inquiry, MarketType, Order, Buyer } from '@/types';
 import {
   Clock,
@@ -129,13 +130,30 @@ export default function AdminDashboardPage() {
   const activeBuyers = scopedBuyers.filter((b) => b.status === 'Active');
   const newInquiries = inquiries.filter((i) => (i.status || '').toLowerCase() === 'new');
 
-  // Only flag international export orders missing statutory export documents
-  const missingDocsOrders = scopedOrders.filter(
-    (o) =>
-      !isOrderDomestic(o) &&
-      (o.statusLabel === 'Processing' || o.statusLabel === 'In Transit') &&
-      !documents.some((d) => d.orderId === o.id)
-  );
+  // Tier-aware compliance document check:
+  // - Ghana Individual & Company: never flagged for export compliance docs
+  // - International Individual: flagged only if Dispatched without an Air Waybill
+  // - International Company: flagged in Processing / Dispatched / In Transit without compliance docs
+  const missingDocsOrders = scopedOrders.filter((o) => {
+    const b = buyers.find((x) => x.id === o.buyerId);
+    const profile = resolveOrderFulfillment(o, b);
+    const orderDocs = documents.filter((d) => d.orderId === o.id);
+    if (profile.requiresExportComplianceDocs) {
+      return (
+        (o.statusLabel === 'Processing' ||
+          o.statusLabel === 'Dispatched' ||
+          o.statusLabel === 'In Transit') &&
+        orderDocs.length === 0
+      );
+    }
+    if (profile.requiresAirWaybillOnDispatch) {
+      return (
+        o.statusLabel === 'Dispatched' &&
+        !orderDocs.some((d) => d.type === 'Air Waybill')
+      );
+    }
+    return false;
+  });
 
   const totalPriorityActions =
     pendingBuyers.length +

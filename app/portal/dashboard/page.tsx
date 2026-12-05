@@ -6,8 +6,7 @@ import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
-import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
-import { DOMESTIC_MILESTONES, SHIPMENT_MILESTONES } from '@/lib/constants';
+import { getBuyerCapabilities, resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { DEFAULT_CONTACT_INFO } from '@/lib/default-content';
 import {
   FileText,
@@ -82,18 +81,10 @@ export default function BuyerDashboardPage() {
     myOrders.find((o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched') ||
     myOrders[0];
 
-  const spotlightIsDomestic = spotlight
-    ? spotlight.marketType === 'domestic' ||
-      (spotlight.country || '').trim().toLowerCase() === 'ghana'
-    : isDomesticBuyer;
-
-  const spotlightStages = spotlight
-    ? spotlightIsDomestic
-      ? DOMESTIC_MILESTONES
-      : caps.isIndividual
-      ? caps.milestones
-      : SHIPMENT_MILESTONES
-    : caps.milestones;
+  const spotlightProfile = spotlight
+    ? resolveOrderFulfillment(spotlight, matchedBuyer)
+    : null;
+  const spotlightStages = spotlightProfile ? spotlightProfile.milestones : caps.milestones;
   const spotlightIdx = spotlight
     ? Math.min(spotlightStages.length - 1, Math.max(0, spotlight.milestoneIndex || 0))
     : 0;
@@ -150,7 +141,11 @@ export default function BuyerDashboardPage() {
             <p className="text-[13.5px] text-ink-secondary">
               Signed in as <strong className="text-ink">{user.name || user.email}</strong> &bull;{' '}
               {isDomesticBuyer
-                ? 'Place wholesale orders, track road deliveries, and access invoices.'
+                ? caps.isIndividual
+                  ? 'Order fresh and frozen produce, track Ghana deliveries, and download receipts.'
+                  : 'Place wholesale orders, track road deliveries, and access invoices.'
+                : caps.isIndividual
+                ? 'Order small-lot produce for air express delivery, track parcels, and access air receipts.'
                 : 'Manage purchase orders, track freight milestones, and access trade documents.'}
             </p>
           </div>
@@ -211,7 +206,11 @@ export default function BuyerDashboardPage() {
             {inTransitCount}
           </p>
           <p className="text-[12px] text-ink-secondary mt-1">
-            {isDomesticBuyer ? 'Orders currently out for delivery' : 'Shipments currently en route'}
+            {isDomesticBuyer
+              ? 'Orders currently out for delivery'
+              : caps.isIndividual
+              ? 'Air parcels currently en route'
+              : 'Shipments currently en route'}
           </p>
         </div>
 
@@ -276,14 +275,18 @@ export default function BuyerDashboardPage() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-forest bg-sage px-2 py-0.5 rounded">
-                        {spotlightIsDomestic ? 'Active Domestic Delivery' : 'Active Export Consignment'}
+                        {spotlightProfile?.isDepotPickup
+                          ? 'Active Depot Pickup'
+                          : spotlightProfile?.isDomestic
+                          ? 'Active Domestic Delivery'
+                          : spotlightProfile?.isAirParcel
+                          ? 'Active Air Express Parcel'
+                          : 'Active Export Consignment'}
                       </span>
                       <Badge status={spotlight.statusLabel} />
                       {(spotlight.deliveryMethod || spotlight.incoterm) && (
                         <span className="text-ink-secondary text-[12px]">
-                          {spotlightIsDomestic
-                            ? spotlight.deliveryMethod || spotlight.incoterm
-                            : spotlight.incoterm}
+                          {spotlight.deliveryMethod || spotlight.incoterm}
                         </span>
                       )}
                     </div>
@@ -295,12 +298,13 @@ export default function BuyerDashboardPage() {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-secondary pt-0.5">
                       <span className="flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-forest" />
-                        Destination: <strong className="text-ink">{spotlight.destination}</strong>
+                        {spotlightProfile?.destinationLabel || 'Destination'}:{' '}
+                        <strong className="text-ink">{spotlight.destination}</strong>
                       </span>
                       {spotlight.logistics?.eta && (
                         <span className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-forest" />
-                          {spotlightIsDomestic ? 'Est. Delivery:' : 'Est. Arrival:'}{' '}
+                          {spotlightProfile?.etaLabel || 'Est. Arrival'}:{' '}
                           <strong className="text-forest tabular-nums">{spotlight.logistics.eta}</strong>
                         </span>
                       )}
@@ -320,7 +324,7 @@ export default function BuyerDashboardPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
                   <div className="p-3 bg-offwhite border border-hairline rounded text-[12px]">
                     <span className="text-ink-secondary block text-[11px] uppercase tracking-wider">
-                      {spotlightIsDomestic ? 'Courier / Dispatch' : 'Carrier'}
+                      {spotlightProfile?.carrierLabel || 'Carrier'}
                     </span>
                     <strong className="text-ink font-semibold block truncate mt-0.5">
                       {spotlight.logistics?.carrier || 'Pending Assignment'}
@@ -328,7 +332,7 @@ export default function BuyerDashboardPage() {
                   </div>
                   <div className="p-3 bg-offwhite border border-hairline rounded text-[12px]">
                     <span className="text-ink-secondary block text-[11px] uppercase tracking-wider">
-                      {spotlightIsDomestic ? 'Vehicle / Ref' : 'Container / Ref'}
+                      {spotlightProfile?.unitIdLabel || 'Container / Ref'}
                     </span>
                     <strong className="text-ink font-semibold tabular-nums block truncate mt-0.5">
                       {spotlight.logistics?.containerNo ||
@@ -346,7 +350,7 @@ export default function BuyerDashboardPage() {
                   </div>
                   <div className="p-3 bg-offwhite border border-hairline rounded text-[12px]">
                     <span className="text-ink-secondary block text-[11px] uppercase tracking-wider">
-                      {spotlightIsDomestic ? 'Est. Delivery' : 'Est. Arrival'}
+                      {spotlightProfile?.etaLabel || 'Est. Arrival'}
                     </span>
                     <strong className="text-ink font-semibold tabular-nums block truncate mt-0.5">
                       {spotlight.logistics?.eta || 'Pending Schedule'}
@@ -357,7 +361,7 @@ export default function BuyerDashboardPage() {
                 {/* Horizontal Fulfillment Progress Pipeline */}
                 <div className="pt-6">
                   <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink-secondary mb-3">
-                    {spotlightIsDomestic ? 'Delivery Progress' : 'Export Fulfillment Progress'}
+                    {spotlightProfile?.stepperTitle || 'Fulfillment Progress'}
                   </p>
                   <div
                     className={`grid grid-cols-1 gap-2.5 ${

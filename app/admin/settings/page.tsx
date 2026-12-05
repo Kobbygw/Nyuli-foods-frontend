@@ -722,7 +722,7 @@ export default function AdminSettingsPage() {
                       </div>
                       <p className="text-[12px] text-ink-secondary mt-0.5">
                         {admin.email} &bull; Corporate Administrator
-                        {admin.createdAt ? ` &bull; Added ${admin.createdAt.split('T')[0]}` : ''}
+                        {admin.createdAt ? ` • Added ${admin.createdAt.split('T')[0]}` : ''}
                       </p>
                     </div>
                   </div>

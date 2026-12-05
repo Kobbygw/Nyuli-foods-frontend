@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
-import { Product, ProductAvailability } from '@/types';
+import { PricingUnit, Product, ProductAvailability } from '@/types';
+import { formatMoney } from '@/lib/pricing';
 import { ArrowLeft, Save, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import { ImageUpload } from '@/components/ui/ImageUpload';
 import { Modal } from '@/components/ui/Modal';
@@ -36,8 +37,40 @@ export function ProductForm({ product }: ProductFormProps) {
   const [storage, setStorage] = useState(
     product?.storage || 'Frozen storage throughout cold-chain handling.'
   );
+  const [hsCode, setHsCode] = useState(product?.hsCode || '');
+  const [priceMode, setPriceMode] = useState(
+    product?.priceMode ||
+      (product?.priceGhs || product?.priceUsd ? 'Calculated' : 'Request a Quote')
+  );
+  const [pricingUnit, setPricingUnit] = useState<PricingUnit>(product?.pricingUnit || 'kg');
+  const [weightPerCarton, setWeightPerCarton] = useState<string>(
+    String(product?.weightPerCarton ?? 10)
+  );
+  const [priceGhs, setPriceGhs] = useState<string>(
+    product?.priceGhs ? String(product.priceGhs) : ''
+  );
+  const [priceUsd, setPriceUsd] = useState<string>(
+    product?.priceUsd ? String(product.priceUsd) : ''
+  );
+  const [wholesaleMinCartons, setWholesaleMinCartons] = useState<string>(
+    product?.wholesaleMinCartons ? String(product.wholesaleMinCartons) : ''
+  );
+  const [wholesalePriceGhs, setWholesalePriceGhs] = useState<string>(
+    product?.wholesalePriceGhs ? String(product.wholesalePriceGhs) : ''
+  );
+  const [wholesalePriceUsd, setWholesalePriceUsd] = useState<string>(
+    product?.wholesalePriceUsd ? String(product.wholesalePriceUsd) : ''
+  );
+  const [showPricePublic, setShowPricePublic] = useState(Boolean(product?.showPricePublic));
   const [publishedBuyer, setPublishedBuyer] = useState(product ? product.publishedBuyer : true);
   const [publishedPublic, setPublishedPublic] = useState(product ? product.publishedPublic : true);
+
+  const isWeightUnit = pricingUnit === 'kg' || pricingUnit === 'lb';
+  const parsedWeight = Math.max(0.1, Number(weightPerCarton) || 10);
+  const parsedGhs = Number(priceGhs) > 0 ? Number(priceGhs) : null;
+  const parsedUsd = Number(priceUsd) > 0 ? Number(priceUsd) : null;
+  const previewGhsCarton = parsedGhs ? parsedGhs * (isWeightUnit ? parsedWeight : 1) : null;
+  const previewUsdCarton = parsedUsd ? parsedUsd * (isWeightUnit ? parsedWeight : 1) : null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +78,18 @@ export function ProductForm({ product }: ProductFormProps) {
       showToast('Please fill in required fields.', 'error');
       return;
     }
+
+    const isCalculated = priceMode === 'Calculated';
+    const nextPriceGhs = isCalculated && Number(priceGhs) > 0 ? Number(priceGhs) : null;
+    const nextPriceUsd = isCalculated && Number(priceUsd) > 0 ? Number(priceUsd) : null;
+    const nextWholesaleMin =
+      isCalculated && Number(wholesaleMinCartons) > 0
+        ? Math.floor(Number(wholesaleMinCartons))
+        : null;
+    const nextWholesaleGhs =
+      isCalculated && Number(wholesalePriceGhs) > 0 ? Number(wholesalePriceGhs) : null;
+    const nextWholesaleUsd =
+      isCalculated && Number(wholesalePriceUsd) > 0 ? Number(wholesalePriceUsd) : null;
 
     saveProduct({
       ...(product ? { id: product.id } : {}),
@@ -58,6 +103,16 @@ export function ProductForm({ product }: ProductFormProps) {
       moq: moq.trim(),
       availability,
       storage: storage.trim(),
+      hsCode: hsCode.trim(),
+      priceMode: isCalculated && (nextPriceGhs || nextPriceUsd) ? 'Calculated' : 'Request a Quote',
+      pricingUnit,
+      weightPerCarton: isWeightUnit ? parsedWeight : 1,
+      priceGhs: nextPriceGhs,
+      priceUsd: nextPriceUsd,
+      wholesaleMinCartons: nextWholesaleMin,
+      wholesalePriceGhs: nextWholesaleGhs,
+      wholesalePriceUsd: nextWholesaleUsd,
+      showPricePublic: isCalculated ? showPricePublic : false,
       publishedBuyer,
       publishedPublic,
     });
@@ -229,20 +284,213 @@ export function ProductForm({ product }: ProductFormProps) {
           </div>
         </div>
 
-        <div>
-          <label className="block text-[12.5px] font-medium text-ink mb-1">
-            Storage &amp; Cold-Chain Requirements
-          </label>
-          <input
-            type="text"
-            value={storage}
-            onChange={(e) => setStorage(e.target.value)}
-            className="input-field"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Storage &amp; Cold-Chain Requirements
+            </label>
+            <input
+              type="text"
+              value={storage}
+              onChange={(e) => setStorage(e.target.value)}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              HS Tariff Code (Export Docs)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. 0714.30"
+              value={hsCode}
+              onChange={(e) => setHsCode(e.target.value)}
+              className="input-field font-mono"
+            />
+          </div>
         </div>
       </div>
 
-      {/* 4. Visibility Toggles & Save */}
+      {/* 4. Weight & Unit Pricing */}
+      <div className="bg-white border border-hairline rounded p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-heading font-semibold text-[16px] text-ink">
+              4. Weight &amp; Unit Pricing
+            </h3>
+            <p className="text-[12px] text-ink-secondary mt-0.5">
+              Set rates per kg, lb, carton, or bag. Orders calculate totals automatically on the server.
+            </p>
+          </div>
+          <div className="inline-flex rounded border border-hairline overflow-hidden text-[12.5px]">
+            <button
+              type="button"
+              onClick={() => setPriceMode('Calculated')}
+              className={`px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                priceMode === 'Calculated'
+                  ? 'bg-forest text-white'
+                  : 'bg-white text-ink-secondary hover:bg-offwhite'
+              }`}
+            >
+              Calculated Price
+            </button>
+            <button
+              type="button"
+              onClick={() => setPriceMode('Request a Quote')}
+              className={`px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                priceMode !== 'Calculated'
+                  ? 'bg-forest text-white'
+                  : 'bg-white text-ink-secondary hover:bg-offwhite'
+              }`}
+            >
+              Quote on Proforma
+            </button>
+          </div>
+        </div>
+
+        {priceMode === 'Calculated' && (
+          <div className="space-y-4 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Pricing Unit
+                </label>
+                <select
+                  value={pricingUnit}
+                  onChange={(e) => setPricingUnit(e.target.value as PricingUnit)}
+                  className="input-field"
+                >
+                  <option value="kg">Per Kilogram (kg)</option>
+                  <option value="lb">Per Pound (lb)</option>
+                  <option value="carton">Per Carton</option>
+                  <option value="bag">Per Bag</option>
+                </select>
+              </div>
+              {isWeightUnit && (
+                <div>
+                  <label className="block text-[12.5px] font-medium text-ink mb-1">
+                    Net Weight per Carton ({pricingUnit})
+                  </label>
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={weightPerCarton}
+                    onChange={(e) => setWeightPerCarton(e.target.value)}
+                    placeholder="e.g. 10"
+                    className="input-field tabular-nums"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Ghana Domestic Rate (GHS / {pricingUnit})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={priceGhs}
+                  onChange={(e) => setPriceGhs(e.target.value)}
+                  placeholder="e.g. 28.00"
+                  className="input-field tabular-nums"
+                />
+                {previewGhsCarton !== null && (
+                  <p className="text-[11.5px] text-forest font-medium mt-1 tabular-nums">
+                    Carton rate: {formatMoney(previewGhsCarton, 'GHS')}
+                    {isWeightUnit ? ` (${parsedWeight} ${pricingUnit})` : ''}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  International Export Rate (USD / {pricingUnit})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={priceUsd}
+                  onChange={(e) => setPriceUsd(e.target.value)}
+                  placeholder="e.g. 3.40"
+                  className="input-field tabular-nums"
+                />
+                {previewUsdCarton !== null && (
+                  <p className="text-[11.5px] text-forest font-medium mt-1 tabular-nums">
+                    Carton rate: {formatMoney(previewUsdCarton, 'USD')}
+                    {isWeightUnit ? ` (${parsedWeight} ${pricingUnit})` : ''}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="border-t border-hairline pt-4">
+              <p className="text-[12px] font-semibold text-ink uppercase tracking-wider mb-3">
+                Optional Wholesale Volume Tier
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[12px] font-medium text-ink-secondary mb-1">
+                    Min. Cartons for Bulk Rate
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={wholesaleMinCartons}
+                    onChange={(e) => setWholesaleMinCartons(e.target.value)}
+                    placeholder="e.g. 50"
+                    className="input-field tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-ink-secondary mb-1">
+                    Wholesale GHS / {pricingUnit}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={wholesalePriceGhs}
+                    onChange={(e) => setWholesalePriceGhs(e.target.value)}
+                    placeholder="e.g. 24.50"
+                    className="input-field tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-ink-secondary mb-1">
+                    Wholesale USD / {pricingUnit}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={wholesalePriceUsd}
+                    onChange={(e) => setWholesalePriceUsd(e.target.value)}
+                    placeholder="e.g. 2.95"
+                    className="input-field tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-[13px] text-ink pt-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showPricePublic}
+                onChange={(e) => setShowPricePublic(e.target.checked)}
+                className="accent-forest"
+              />
+              <span>Display unit price on the public storefront (default: Buyer Portal only)</span>
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* 5. Visibility Toggles & Save */}
       <div className="bg-white border border-hairline rounded p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-2 text-[13.5px]">
           <label className="flex items-center gap-2 cursor-pointer">

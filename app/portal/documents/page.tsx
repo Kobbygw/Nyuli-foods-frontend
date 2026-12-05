@@ -111,7 +111,7 @@ function BuyerDocumentsContent({ initialQuery }: { initialQuery: string }) {
 
                 <div className="flex items-center justify-between text-[12px] pt-1 border-t border-hairline/60">
                   <span className="text-ink-secondary">
-                    Consignment Ref:{' '}
+                    {caps.canUseSeaFreight ? 'Consignment Ref:' : 'Order Ref:'}{' '}
                     <Link href={`/portal/orders/${d.orderId}`} className="text-forest font-semibold hover:underline">
                       {d.orderId}
                     </Link>

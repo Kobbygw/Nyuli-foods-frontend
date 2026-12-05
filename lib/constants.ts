@@ -15,6 +15,22 @@ export const DOMESTIC_MILESTONES = [
   'Delivered to Premises',
 ] as const;
 
+export const DOMESTIC_INDIVIDUAL_MILESTONES = [
+  'Order Confirmed',
+  'Order Packing & Cold Prep',
+  'Ready for Dispatch',
+  'Out for Delivery',
+  'Delivered',
+] as const;
+
+export const DOMESTIC_PICKUP_MILESTONES = [
+  'Order Confirmed',
+  'Order Packing & Cold Prep',
+  'Staged in Cold Room',
+  'Ready for Depot Pickup',
+  'Collected at Depot',
+] as const;
+
 export const AIR_PARCEL_MILESTONES = [
   'Order Confirmed',
   'Packhouse Prep & Cold Packing',

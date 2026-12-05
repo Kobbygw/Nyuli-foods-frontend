@@ -26,57 +26,47 @@ export function ImageUpload({ value, onChange, label, className }: ImageUploadPr
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Validate size (15MB max)
-    if (file.size > 15 * 1024 * 1024) {
-      setError('File exceeds 15MB limit.');
+    // Validate size (10MB max, matching backend MAX_IMAGE_SIZE)
+    if (file.size > 10 * 1024 * 1024) {
+      setError('File exceeds 10MB limit.');
       return;
     }
 
     setIsUploading(true);
     setError(null);
 
-    // 1. Immediately create local Base64 Data URL as guarantee against losing image
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64Data = typeof reader.result === 'string' ? reader.result : '';
-
-      try {
-        // 2. Upload file to backend / S3 storage
-        const response = await api.upload.image(file);
-        if (response && response.url) {
-          onChange(response.url);
-        } else if (base64Data) {
-          onChange(base64Data);
-        }
-      } catch (err: any) {
-        console.warn('Backend upload fell back to persistent base64 data:', err);
-        if (base64Data) {
-          onChange(base64Data);
-        }
-      } finally {
-        setIsUploading(false);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
+    try {
+      const response = await api.upload.image(file);
+      if (response && response.url) {
+        onChange(response.url);
+      } else {
+        setError('Image upload did not return a valid URL. Please try again.');
       }
-    };
-
-    reader.onerror = () => {
-      setError('Could not read image file.');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to upload image. Please check file format (JPEG, PNG, WebP, AVIF) and try again.';
+      setError(message);
+    } finally {
       setIsUploading(false);
-    };
-
-    reader.readAsDataURL(file);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
-  const handleApplyUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (urlInput.trim()) {
-      onChange(urlInput.trim());
-      setUrlInput('');
-      setShowUrlInput(false);
-      setError(null);
+  const handleApplyUrl = () => {
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+    if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('/')) {
+      setError('Image URL must start with https://, http://, or /.');
+      return;
     }
+    onChange(trimmed);
+    setUrlInput('');
+    setShowUrlInput(false);
+    setError(null);
   };
 
   const handleRemove = (e: React.MouseEvent) => {
@@ -100,21 +90,28 @@ export function ImageUpload({ value, onChange, label, className }: ImageUploadPr
       </div>
 
       {showUrlInput && (
-        <form onSubmit={handleApplyUrl} className="flex gap-2">
+        <div className="flex gap-2">
           <input
             type="url"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleApplyUrl();
+              }
+            }}
             placeholder="https://example.com/produce.jpg"
             className="input-field text-[13px] flex-1"
           />
           <button
-            type="submit"
-            className="bg-forest hover:bg-forest-dark text-white text-[12px] font-medium px-3.5 py-1.5 rounded transition-colors"
+            type="button"
+            onClick={handleApplyUrl}
+            className="bg-forest hover:bg-forest-dark text-white text-[12px] font-medium px-3.5 py-1.5 rounded transition-colors cursor-pointer"
           >
             Apply URL
           </button>
-        </form>
+        </div>
       )}
 
       <input
@@ -179,7 +176,7 @@ export function ImageUpload({ value, onChange, label, className }: ImageUploadPr
                   Click to upload produce photograph from your device
                 </p>
                 <p className="text-[11.5px] text-ink-secondary mt-0.5">
-                  JPEG, PNG, WebP or AVIF &bull; Up to 15MB
+                  JPEG, PNG, WebP or AVIF &bull; Up to 10MB
                 </p>
               </div>
             </>

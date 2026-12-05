@@ -67,12 +67,28 @@ export function emitSessionExpired(reason?: string) {
 }
 
 /**
+ * Stores client session cookies with Secure flag automatically enabled over HTTPS.
+ */
+export function setClientSessionCookies(accessToken: string | undefined, role: string, maxAgeSeconds = 86400) {
+  if (typeof window === 'undefined') return;
+  const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+  if (accessToken) {
+    localStorage.setItem('nyuli_access_token', accessToken);
+    document.cookie = `nyuli_access_token=${accessToken}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${secureFlag}`;
+  }
+  document.cookie = `nyuli_session=${role}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${secureFlag}`;
+}
+
+/**
  * Clears all client-side authentication cookies, localStorage tokens, and Zustand user state.
  */
 export function clearLocalAuthState() {
   if (typeof window === 'undefined') return;
 
   const pastDate = 'Thu, 01 Jan 1970 00:00:00 GMT';
+  const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `nyuli_access_token=; path=/; expires=${pastDate}; max-age=0; SameSite=Lax${secureFlag}`;
+  document.cookie = `nyuli_session=; path=/; expires=${pastDate}; max-age=0; SameSite=Lax${secureFlag}`;
   document.cookie = `nyuli_access_token=; path=/; expires=${pastDate}; max-age=0; SameSite=Lax`;
   document.cookie = `nyuli_session=; path=/; expires=${pastDate}; max-age=0; SameSite=Lax`;
   document.cookie = `nyuli_access_token=; expires=${pastDate}; max-age=0;`;
@@ -89,6 +105,8 @@ export function clearLocalAuthState() {
         parsed.state.orders = [];
         parsed.state.buyers = [];
         parsed.state.documents = [];
+        parsed.state.notifications = [];
+        parsed.state.adminActivity = [];
         localStorage.setItem('nyuli-platform-storage', JSON.stringify(parsed));
       }
     }

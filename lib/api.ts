@@ -3,7 +3,7 @@
  * Connects the Next.js frontend to the FastAPI / Supabase backend engine.
  */
 
-import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo } from '@/types';
+import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord } from '@/types';
 import { emitSessionExpired } from './auth';
 import {
   transformProduct,
@@ -94,6 +94,58 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
   }
 
   return response.json() as Promise<T>;
+}
+
+async function downloadProtectedBlob(endpoint: string, fallbackFilename: string): Promise<void> {
+  const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const headers = new Headers();
+  if (typeof window !== 'undefined') {
+    const token =
+      localStorage.getItem('nyuli_access_token') ||
+      document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('nyuli_access_token='))
+        ?.split('=')[1];
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    let detail = `Download failed (${response.status})`;
+    try {
+      const errJson = await response.json();
+      if (typeof errJson.detail === 'string' && errJson.detail) {
+        detail = errJson.detail;
+      }
+    } catch {
+      // ignore
+    }
+    if (response.status === 401 && typeof window !== 'undefined') {
+      emitSessionExpired(detail);
+    }
+    throw new Error(detail);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(blobUrl);
 }
 
 export const api = {
@@ -209,6 +261,8 @@ export const api = {
       fetchAPI<void>(`/products/${id}`, {
         method: 'DELETE',
       }),
+    downloadSpecSheet: (id: string, fallbackFilename = 'NYULI_Spec_Sheet.pdf'): Promise<void> =>
+      downloadProtectedBlob(`/products/${encodeURIComponent(id)}/spec-sheet`, fallbackFilename),
   },
 
   // Verified Buyers & KYC
@@ -289,6 +343,7 @@ export const api = {
       buyerId: string;
       product: string;
       quantity: string;
+      items?: Array<{ productId: string; cartons: number }>;
       destination?: string;
       country?: string;
       incoterm?: string;
@@ -299,6 +354,7 @@ export const api = {
       city?: string;
       digitalAddress?: string;
       deliveryMethod?: string;
+      paymentMethodUsed?: string;
     }): Promise<Order> => {
       const payload = toBackendOrder(data);
       const raw = await fetchAPI<any>('/orders', {
@@ -353,18 +409,84 @@ export const api = {
         paymentStatus: string;
         paymentRef?: string;
         paymentDate?: string;
+        paidAmount?: number;
       }
     ): Promise<Order> => {
       const payload = {
         payment_status: data.paymentStatus,
         payment_ref: data.paymentRef,
         payment_date: data.paymentDate,
+        paid_amount: data.paidAmount,
       };
       const raw = await fetchAPI<any>(`/orders/${id}/payment`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
       return transformOrder(raw);
+    },
+    submitPaymentProof: async (
+      id: string,
+      data: {
+        paymentRef: string;
+        paymentDate?: string;
+        paymentMethod?: string;
+        amountSent?: number;
+        storagePath?: string;
+        filename?: string;
+      }
+    ): Promise<Order> => {
+      const raw = await fetchAPI<any>(`/orders/${encodeURIComponent(id)}/payment-proof`, {
+        method: 'POST',
+        body: JSON.stringify({
+          payment_ref: data.paymentRef,
+          payment_date: data.paymentDate,
+          payment_method: data.paymentMethod,
+          amount_sent: data.amountSent,
+          storage_path: data.storagePath,
+          filename: data.filename,
+        }),
+      });
+      return transformOrder(raw);
+    },
+    downloadPaymentProof: (id: string, fallbackFilename = 'payment_receipt.pdf'): Promise<void> =>
+      downloadProtectedBlob(
+        `/orders/${encodeURIComponent(id)}/payment-proof/download`,
+        fallbackFilename
+      ),
+    downloadPdf: (
+      id: string,
+      docType: 'proforma' | 'invoice' | 'packing_list' = 'proforma'
+    ): Promise<void> =>
+      downloadProtectedBlob(
+        `/orders/${encodeURIComponent(id)}/pdf?doc_type=${encodeURIComponent(docType)}`,
+        `NYULI_${docType}_${id}.pdf`
+      ),
+    listMessages: async (id: string): Promise<OrderMessage[]> => {
+      const raw = await fetchAPI<any[]>(`/orders/${encodeURIComponent(id)}/messages`);
+      return Array.isArray(raw)
+        ? raw.map((m) => ({
+            id: m.id,
+            orderId: m.order_id ?? m.orderId ?? id,
+            senderRole: m.sender_role ?? m.senderRole ?? 'buyer',
+            senderName: m.sender_name ?? m.senderName ?? '',
+            body: m.body ?? '',
+            createdAt: m.created_at ?? m.createdAt ?? '',
+          }))
+        : [];
+    },
+    postMessage: async (id: string, body: string): Promise<OrderMessage> => {
+      const m = await fetchAPI<any>(`/orders/${encodeURIComponent(id)}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      });
+      return {
+        id: m.id,
+        orderId: m.order_id ?? m.orderId ?? id,
+        senderRole: m.sender_role ?? m.senderRole ?? 'buyer',
+        senderName: m.sender_name ?? m.senderName ?? '',
+        body: m.body ?? '',
+        createdAt: m.created_at ?? m.createdAt ?? '',
+      };
     },
   },
 
@@ -452,11 +574,37 @@ export const api = {
 
   // Cold-Chain Telemetry Radar
   telemetry: {
-    getRadar: () => fetchAPI<any[]>('/telemetry/radar'),
-    logSensorReading: (data: any) =>
-      fetchAPI<any>('/telemetry/log', {
+    getRadar: () => fetchAPI<TelemetryRecord[]>('/telemetry/radar'),
+    logSensorReading: (data: Partial<TelemetryRecord>) =>
+      fetchAPI<TelemetryRecord>('/telemetry/log', {
         method: 'POST',
         body: JSON.stringify(data),
+      }),
+  },
+
+  // Persistent Operational Notifications
+  notifications: {
+    list: async (): Promise<Notification[]> => {
+      const raw = await fetchAPI<any[]>('/notifications');
+      return Array.isArray(raw)
+        ? raw.map((n) => ({
+            id: n.id,
+            role: n.role,
+            title: n.title,
+            desc: n.desc ?? n.message ?? '',
+            time: n.time ?? '',
+            read: Boolean(n.read),
+            route: n.route ?? '',
+          }))
+        : [];
+    },
+    markRead: (id: string) =>
+      fetchAPI<any>(`/notifications/${encodeURIComponent(id)}/read`, {
+        method: 'PATCH',
+      }),
+    markAllRead: () =>
+      fetchAPI<{ updated: number }>('/notifications/read-all', {
+        method: 'POST',
       }),
   },
 

@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { PublicFooter } from '@/components/public/PublicFooter';
 import { ProductQuoteButton } from '@/components/public/ProductQuoteButton';
+import { SpecSheetDownloadButton } from '@/components/public/SpecSheetDownloadButton';
 import { Badge } from '@/components/ui/Badge';
 import { SITE_NAME, SITE_URL, fetchPublicProductById } from '@/lib/seo';
 import { resolveImageUrl } from '@/lib/transformers';
@@ -120,14 +121,18 @@ async function ProductDetailContent({ id }: { id: string }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(productJsonLd).replace(/</g, '\\u003c'),
+        }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c'),
+        }}
       />
 
-      <main className="flex-1 bg-offwhite">
+      <main className="flex-1 bg-offwhite pt-24 sm:pt-28">
         <div className="max-w-[1160px] mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-8">
           {/* Breadcrumb */}
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-ink-secondary">
@@ -179,7 +184,10 @@ async function ProductDetailContent({ id }: { id: string }) {
                 )}
               </div>
 
-              <ProductQuoteButton productName={product.name} />
+              <div className="flex flex-wrap items-center gap-3">
+                <ProductQuoteButton productName={product.name} />
+                <SpecSheetDownloadButton productId={product.id} productName={product.name} />
+              </div>
             </div>
           </div>
 

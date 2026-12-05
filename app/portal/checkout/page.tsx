@@ -10,6 +10,7 @@ import {
   filterDeliveryMethodsForBuyer,
   getBuyerCapabilities,
 } from '@/lib/buyer-capabilities';
+import { calculateCartPricing, formatMoney } from '@/lib/pricing';
 import {
   Trash2,
   Upload,
@@ -40,6 +41,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const {
     cart,
+    products,
     updateCartQty,
     removeCartItem,
     submitOrder,
@@ -126,8 +128,8 @@ export default function CheckoutPage() {
   const [phone, setPhone] = useState(currentBuyer?.phone || '');
 
   // Domestic delivery state
-  const [region, setRegion] = useState<string>(currentBuyer?.region || 'Ashanti');
-  const [city, setCity] = useState<string>(currentBuyer?.city || 'Kumasi');
+  const [region, setRegion] = useState<string>(currentBuyer?.region || '');
+  const [city, setCity] = useState<string>(currentBuyer?.city || '');
   const [digitalAddress, setDigitalAddress] = useState<string>(
     currentBuyer?.digitalAddress || ''
   );
@@ -185,6 +187,10 @@ export default function CheckoutPage() {
   const totalCartons = cart.reduce((s, i) => s + Number(i.qty), 0);
   const exceedsVolumeCap =
     caps.maxCartonQty !== null && totalCartons > caps.maxCartonQty;
+  const cartPricing = useMemo(
+    () => calculateCartPricing(cart, products, caps.currency),
+    [cart, products, caps.currency]
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -217,6 +223,14 @@ export default function CheckoutPage() {
 
       const destinationCountry = caps.isDomestic ? 'Ghana' : country.trim();
 
+      const chosenPaymentMethod = caps.isDomestic
+        ? effectiveDomesticPay
+        : caps.isIndividual
+        ? '100% Upfront Air Settlement (USD)'
+        : effectiveIntlPay === 'PO'
+        ? 'Purchase Order / Commercial Proforma'
+        : 'TT Bank Wire on Proforma';
+
       const order = await submitOrder({
         buyerId: activeBuyerId,
         buyerCompany: activeCompany,
@@ -231,6 +245,7 @@ export default function CheckoutPage() {
         city: caps.isDomestic ? city.trim() : intlCity.trim() || undefined,
         digitalAddress: caps.isDomestic ? digitalAddress.trim() : undefined,
         deliveryMethod: effectiveDelivery,
+        paymentMethodUsed: chosenPaymentMethod,
       });
 
       // Upload attached Purchase Order when eligible (Ghana Company or Verified International Company)
@@ -380,18 +395,40 @@ export default function CheckoutPage() {
           </div>
 
           <div className="divide-y divide-hairline">
-            {cart.map((item, idx) => (
+            {cartPricing.lines.map(({ cartItem: item, line }, idx) => (
               <div
                 key={item.productId}
                 className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div>
-                  <p className="font-semibold text-[14.5px] text-ink">{item.name}</p>
-                  <p className="text-[12.5px] text-ink-secondary">
-                    Packaging: {item.unit} · {item.priceLabel}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="font-semibold text-[14.5px] text-ink">{item.name}</p>
+                    {line?.tierApplied === 'wholesale' && (
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider bg-sage text-forest px-2 py-0.5 rounded">
+                        Wholesale Rate
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[12.5px] text-ink-secondary tabular-nums mt-0.5">
+                    {line && line.unitPrice !== null
+                      ? `${formatMoney(line.unitPrice, caps.currency)} / ${line.pricingUnit}` +
+                        (line.pricingUnit === 'kg' || line.pricingUnit === 'lb'
+                          ? ` · ${line.totalUnits} ${line.pricingUnit} total (${line.unitsPerCarton} ${line.pricingUnit}/carton)`
+                          : '')
+                      : `Packaging: ${item.unit} · Quote on Proforma`}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
+                  {line && line.lineTotal !== null && (
+                    <div className="text-right mr-2">
+                      <p className="text-[14px] font-semibold text-ink tabular-nums">
+                        {formatMoney(line.lineTotal, caps.currency)}
+                      </p>
+                      <p className="text-[11px] text-ink-secondary tabular-nums">
+                        {formatMoney(line.pricePerCarton, caps.currency)} / carton
+                      </p>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <span className="text-[12.5px] text-ink-secondary">Cartons:</span>
                     <input
@@ -500,10 +537,12 @@ export default function CheckoutPage() {
                     Ghana Region *
                   </label>
                   <select
+                    required
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
                     className="input-field cursor-pointer"
                   >
+                    <option value="">Select Ghana region...</option>
                     {GHANA_REGIONS.map((r) => (
                       <option key={r} value={r}>
                         {r} Region
@@ -977,6 +1016,13 @@ export default function CheckoutPage() {
           </div>
 
           <div className="flex justify-between border-t border-hairline pt-2.5">
+            <span className="text-ink-secondary">Estimated Produce Total:</span>
+            <span className="font-heading font-semibold text-[15px] text-ink tabular-nums">
+              {cartPricing.displayTotal}
+            </span>
+          </div>
+
+          <div className="flex justify-between">
             <span className="text-ink-secondary">Billing Terms:</span>
             <span className="font-semibold text-forest">
               {caps.isDomestic

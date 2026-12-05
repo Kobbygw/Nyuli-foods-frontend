@@ -48,14 +48,18 @@ export default function BuyerNotificationsPage() {
               onClick={() => markNotificationRead(n.id)}
               className={cn(
                 'block p-5 hover:bg-offwhite transition-colors',
-                !n.read && 'bg-sage/25'
+                !n.read && 'bg-sage/20 border-l-2 border-l-forest'
               )}
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="text-[14px] font-semibold text-ink">{n.title}</p>
-                    {!n.read && <span className="w-2 h-2 rounded-full bg-forest shrink-0" />}
+                    {!n.read && (
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest">
+                        Unread
+                      </span>
+                    )}
                   </div>
                   <p className="text-[13px] text-ink-secondary mt-1 leading-snug">{n.desc}</p>
                   <p className="text-[11.5px] text-ink-secondary/70 mt-2">{n.time}</p>

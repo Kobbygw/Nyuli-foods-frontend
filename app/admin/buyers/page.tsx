@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { Buyer } from '@/types';
+import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import {
   ArrowRight,
   Users,
@@ -107,7 +108,7 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
         <div>
           <h2 className="font-heading font-semibold text-[22px] text-ink">Buyer Directory &amp; KYC</h2>
           <p className="text-[14px] text-ink-secondary">
-            Review international B2B applications, verify import documentation, and manage approved buyer accounts.
+            Manage Ghana personal and wholesale buyers, international air-parcel shoppers, and verified B2B export importers.
           </p>
         </div>
         <button
@@ -251,6 +252,7 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
             <div className="md:hidden divide-y divide-hairline">
               {filteredBuyers.map((b) => {
                 const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
+                const bCaps = getBuyerCapabilities(b);
                 return (
                   <Link
                     key={b.id}
@@ -262,21 +264,23 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                         <span className="font-semibold text-ink text-[14px]">{b.company}</span>
                         <span
                           className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
-                            b.accountType === 'individual'
-                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                            bCaps.isDomestic
+                              ? 'text-forest bg-sage/70 border-forest/20'
+                              : bCaps.isIndividual
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
                               : 'bg-offwhite text-ink-secondary border-hairline'
                           }`}
                         >
-                          {b.accountType === 'individual' ? 'Individual' : 'Company'}
+                          {bCaps.tierShortLabel}
                         </span>
-                        {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
-                            Ghana
-                          </span>
-                        )}
                         {b.pendingUpgradeType && (
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7A5908] bg-gold-soft border border-gold/40 px-1.5 py-0.5 rounded">
                             Upgrade Pending
+                          </span>
+                        )}
+                        {b.emailVerified === false && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                            Email Unverified
                           </span>
                         )}
                       </div>
@@ -305,7 +309,7 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                 <thead>
                   <tr className="bg-offwhite border-b border-hairline text-[11.5px] uppercase tracking-wider text-ink-secondary">
                     <th className="py-3.5 px-5 font-medium">Account / Company</th>
-                    <th className="py-3.5 px-4 font-medium">Type</th>
+                    <th className="py-3.5 px-4 font-medium">Account Tier</th>
                     <th className="py-3.5 px-4 font-medium">Contact Person</th>
                     <th className="py-3.5 px-4 font-medium">Country</th>
                     <th className="py-3.5 px-4 font-medium">Orders</th>
@@ -317,17 +321,23 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                 <tbody className="divide-y divide-hairline">
                   {filteredBuyers.map((b) => {
                     const bOrderCount = orders.filter((o) => o.buyerId === b.id).length;
+                    const bCaps = getBuyerCapabilities(b);
                     return (
                       <tr
                         key={b.id}
-                        className="hover:bg-offwhite/50 transition-colors cursor-pointer"
+                        className="hover:bg-offwhite/50 transition-colors"
                       >
                         <td className="py-3.5 px-5 font-semibold text-ink whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span>{b.company}</span>
-                            {(b.buyerType === 'domestic' || b.country === 'Ghana') && (
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
-                                Ghana
+                            {b.pendingUpgradeType && (
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7A5908] bg-gold-soft border border-gold/40 px-1.5 py-0.5 rounded">
+                                Upgrade Pending
+                              </span>
+                            )}
+                            {b.emailVerified === false && (
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                Unverified Email
                               </span>
                             )}
                           </div>
@@ -335,12 +345,14 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <span
                             className={`text-[10.5px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                              b.accountType === 'individual'
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              bCaps.isDomestic
+                                ? 'text-forest bg-sage/70 border-forest/20'
+                                : bCaps.isIndividual
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
                                 : 'bg-offwhite text-ink-secondary border-hairline'
                             }`}
                           >
-                            {b.accountType === 'individual' ? 'Individual' : 'Company'}
+                            {bCaps.tierShortLabel}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-ink-secondary">{b.contact}</td>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -12,6 +12,7 @@ function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token') || '';
   const { user, setUser } = usePlatformStore();
+  const verifiedTokenRef = useRef<string | null>(null);
 
   const [state, setState] = useState<'verifying' | 'success' | 'error'>(
     token ? 'verifying' : 'error'
@@ -23,6 +24,8 @@ function VerifyEmailContent() {
 
   useEffect(() => {
     if (!token) return;
+    if (verifiedTokenRef.current === token) return;
+    verifiedTokenRef.current = token;
     let active = true;
 
     api.auth
@@ -33,9 +36,13 @@ function VerifyEmailContent() {
         setVerifiedEmail(res.email || '');
         setMessage(res.message || 'Your email address has been verified successfully.');
 
-        // Update cached user state immediately if signed in as this account
-        if (user?.id && user.email?.toLowerCase() === (res.email || '').toLowerCase()) {
-          setUser({ ...user, emailVerified: true });
+        // Update cached user state immediately if signed in as this account (read fresh store state)
+        const currentUser = usePlatformStore.getState().user;
+        if (
+          currentUser?.id &&
+          currentUser.email?.toLowerCase() === (res.email || '').toLowerCase()
+        ) {
+          setUser({ ...currentUser, emailVerified: true });
         }
       })
       .catch((err: unknown) => {
@@ -51,7 +58,7 @@ function VerifyEmailContent() {
     return () => {
       active = false;
     };
-  }, [token, user, setUser]);
+  }, [token, setUser]);
 
   const isSignedIn = Boolean(user?.id) && hasValidClientSession();
   const portalTarget = user?.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';

@@ -198,7 +198,7 @@ export function Sidebar() {
         {!collapsed ? (
           <div className="bg-offwhite border border-hairline rounded p-2.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-forest truncate">
-              {isAdmin ? 'Admin Operations' : 'Verified Buyer'}
+              {isAdmin ? 'Admin Operations' : caps.tierShortLabel}
             </p>
             <p className="text-[12px] text-ink-secondary truncate mt-0.5">
               {user.company || user.name || user.email || 'NYULI Workspace'}
@@ -206,7 +206,7 @@ export function Sidebar() {
           </div>
         ) : (
           <div
-            title={isAdmin ? 'Admin Operations' : 'Verified Buyer'}
+            title={isAdmin ? 'Admin Operations' : caps.tierShortLabel}
             className="w-full flex justify-center py-2 text-forest"
           >
             <ShieldCheck className="w-4 h-4" />

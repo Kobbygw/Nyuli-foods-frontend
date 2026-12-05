@@ -309,9 +309,8 @@ export default function HomePage() {
                     'Direct smallholder intake and processing timelines across Ghana\'s agrarian belts. Plan seasonal procurement, forward supply contracts, and container freight allocations.'}
                 </p>
               </div>
-              <div className="mt-4 md:mt-0 flex items-center gap-2 text-[12px] font-medium text-ink-secondary bg-offwhite border border-hairline px-3.5 py-2 rounded shrink-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Origin Aggregation Active &bull; Techiman &amp; Bono East</span>
+              <div className="mt-4 md:mt-0 text-[12px] font-medium text-ink-secondary bg-offwhite border border-hairline px-3.5 py-2 rounded shrink-0">
+                Origin Aggregation &bull; Ghana Farming Belts
               </div>
             </div>
 
@@ -328,8 +327,7 @@ export default function HomePage() {
                       <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted truncate">
                         {c.category}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-forest bg-white px-2 py-0.5 rounded border border-hairline/80 shrink-0">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${c.indicator}`} />
+                      <span className="inline-flex items-center text-[10.5px] font-semibold text-forest bg-white px-2 py-0.5 rounded border border-hairline/80 shrink-0">
                         {c.badge}
                       </span>
                     </div>
@@ -408,7 +406,7 @@ export default function HomePage() {
                 {[1, 2, 3, 4].map((i) => (
                   <div
                     key={i}
-                    className="bg-white border border-hairline rounded overflow-hidden p-4 space-y-3 animate-pulse"
+                    className="bg-white border border-hairline rounded overflow-hidden p-4 space-y-3"
                   >
                     <div className="aspect-[16/10] bg-offwhite/80 rounded" />
                     <div className="h-4 bg-offwhite/90 rounded w-3/4" />

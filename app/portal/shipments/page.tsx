@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
+import { getBuyerCapabilities, resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { ArrowRight, Truck, RefreshCw } from 'lucide-react';
@@ -16,7 +17,13 @@ export default function BuyerShipmentsPage() {
     syncFromBackend();
   }, [syncFromBackend]);
 
-  const activeBuyerId = user.buyerId || buyers.find((b) => b.email === user.email)?.id;
+  const currentBuyer = buyers.find(
+    (b) =>
+      (user.buyerId && b.id === user.buyerId) ||
+      (user.email && b.email.toLowerCase() === user.email.toLowerCase())
+  );
+  const caps = getBuyerCapabilities(currentBuyer);
+  const activeBuyerId = user.buyerId || currentBuyer?.id;
   const myShipments = orders.filter(
     (o) =>
       (o.buyerId === activeBuyerId || (user.company && o.buyerCompany === user.company)) &&
@@ -43,10 +50,14 @@ export default function BuyerShipmentsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-heading font-semibold text-[22px] text-ink">
-            Active Shipments &amp; Deliveries
+            {caps.navLabels.shipments}
           </h2>
           <p className="text-[14px] text-ink-secondary">
-            Track dispatched domestic road deliveries and international shipments with carrier details and estimated arrival dates.
+            {caps.isDomestic
+              ? 'Track dispatched Ghana cold-chain road deliveries with vehicle references and delivery windows.'
+              : caps.isIndividual
+              ? 'Track dispatched international air express parcels with courier Air Waybill (AWB) numbers and delivery dates.'
+              : 'Track dispatched export consignments with shipping line, container numbers, and estimated port arrivals.'}
           </p>
         </div>
 
@@ -84,16 +95,14 @@ export default function BuyerShipmentsPage() {
           {/* Mobile Card View */}
           <div className="md:hidden divide-y divide-hairline">
             {myShipments.map((o) => {
-              const domestic =
-                o.marketType === 'domestic' ||
-                (o.country || '').trim().toLowerCase() === 'ghana';
+              const p = resolveOrderFulfillment(o, currentBuyer);
               return (
                 <div key={o.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span className="font-semibold text-forest text-[14px]">{o.id}</span>
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sage/60 text-forest">
-                        {domestic ? 'Ghana' : 'Export'}
+                        {p.shortBadge}
                       </span>
                     </div>
                     <Badge status={o.statusLabel} />
@@ -102,11 +111,11 @@ export default function BuyerShipmentsPage() {
                   <div>
                     <p className="font-medium text-ink text-[14.5px]">{o.product}</p>
                     <p className="text-[12px] text-ink-secondary mt-0.5">
-                      {domestic ? 'Dispatch:' : 'Carrier:'}{' '}
+                      {p.carrierLabel}:{' '}
                       <span className="font-medium text-ink">
                         {o.logistics?.carrier || 'Pending Assignment'}
                       </span>{' '}
-                      &bull; {domestic ? 'Ref:' : 'Container:'}{' '}
+                      &bull; {p.unitIdLabel}:{' '}
                       <span className="text-ink tabular-nums">
                         {o.logistics?.containerNo || o.logistics?.trackingRef || '—'}
                       </span>
@@ -115,7 +124,7 @@ export default function BuyerShipmentsPage() {
 
                   <div className="flex items-center justify-between text-[12px] text-ink-secondary pt-1 border-t border-hairline/60">
                     <span>
-                      {domestic ? 'Est. Delivery:' : 'Est. Arrival:'}{' '}
+                      {p.etaLabel}:{' '}
                       <strong className="text-forest tabular-nums">
                         {o.logistics?.eta || 'TBD'}
                       </strong>
@@ -127,7 +136,7 @@ export default function BuyerShipmentsPage() {
                     href={`/portal/orders/${o.id}`}
                     className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-[12.5px] font-medium text-forest bg-sage/50 hover:bg-sage rounded border border-forest/20 transition-colors"
                   >
-                    <span>Track Delivery</span>
+                    <span>Track Progress</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -143,25 +152,29 @@ export default function BuyerShipmentsPage() {
                   <th className="py-3.5 px-5 font-medium">Order ID</th>
                   <th className="py-3.5 px-4 font-medium">Product</th>
                   <th className="py-3.5 px-4 font-medium">Quantity</th>
-                  <th className="py-3.5 px-4 font-medium">Carrier / Dispatch</th>
-                  <th className="py-3.5 px-4 font-medium">Reference</th>
-                  <th className="py-3.5 px-4 font-medium">Est. Arrival</th>
+                  <th className="py-3.5 px-4 font-medium">
+                    {caps.isDomestic ? 'Cold Fleet / Courier' : caps.isIndividual ? 'Air Courier' : 'Shipping Line'}
+                  </th>
+                  <th className="py-3.5 px-4 font-medium">
+                    {caps.isDomestic ? 'Waybill / Plate' : caps.isIndividual ? 'Air Waybill (AWB)' : 'Container / Ref'}
+                  </th>
+                  <th className="py-3.5 px-4 font-medium">
+                    {caps.isDomestic || caps.isIndividual ? 'Est. Delivery' : 'Est. Port Arrival'}
+                  </th>
                   <th className="py-3.5 px-4 font-medium">Status</th>
                   <th className="py-3.5 px-5 font-medium text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
                 {myShipments.map((o) => {
-                  const domestic =
-                    o.marketType === 'domestic' ||
-                    (o.country || '').trim().toLowerCase() === 'ghana';
+                  const p = resolveOrderFulfillment(o, currentBuyer);
                   return (
                     <tr key={o.id} className="hover:bg-offwhite/50 transition-colors">
                       <td className="py-3.5 px-5 font-medium text-forest whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span>{o.id}</span>
                           <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-offwhite border border-hairline text-ink-secondary">
-                            {domestic ? 'GH' : 'EXP'}
+                            {p.shortBadge}
                           </span>
                         </div>
                       </td>

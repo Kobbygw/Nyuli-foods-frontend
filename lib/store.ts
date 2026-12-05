@@ -24,6 +24,7 @@ import {
   defaultCMSState,
 } from '@/types';
 import { SHIPMENT_MILESTONES } from './constants';
+import { resolveOrderFulfillment } from './buyer-capabilities';
 import { api } from './api';
 import { resolveImageUrl } from './transformers';
 
@@ -81,6 +82,7 @@ interface PlatformStore {
     city?: string;
     digitalAddress?: string;
     deliveryMethod?: string;
+    paymentMethodUsed?: string;
   }) => Promise<Order>;
   updateMilestone: (
     orderId: string,
@@ -88,9 +90,12 @@ interface PlatformStore {
     location: string,
     note: string,
     notifyBuyer: boolean
-  ) => void;
-  updateLogistics: (orderId: string, logistics: Partial<LogisticsDetails>) => void;
-  updatePayment: (orderId: string, payment: { status: PaymentStatus; ref?: string; date?: string }) => void;
+  ) => Promise<Order>;
+  updateLogistics: (orderId: string, logistics: Partial<LogisticsDetails>) => Promise<Order>;
+  updatePayment: (
+    orderId: string,
+    payment: { status: PaymentStatus; ref?: string; date?: string; paidAmount?: number }
+  ) => Promise<Order>;
 
   // Documents Vault
   documents: ExportDocument[];
@@ -153,6 +158,8 @@ export const usePlatformStore = create<PlatformStore>()(
           orders: [],
           buyers: [],
           documents: [],
+          notifications: [],
+          adminActivity: [],
         }),
 
       // Sidebar UI State
@@ -264,6 +271,15 @@ export const usePlatformStore = create<PlatformStore>()(
           shelfLife: productData.shelfLife || 'Confirmed per specification.',
           availability: productData.availability || 'In Stock',
           priceMode: productData.priceMode || 'Request a Quote',
+          pricingUnit: productData.pricingUnit || 'kg',
+          weightPerCarton: productData.weightPerCarton ?? 10,
+          priceGhs: productData.priceGhs ?? null,
+          priceUsd: productData.priceUsd ?? null,
+          wholesaleMinCartons: productData.wholesaleMinCartons ?? null,
+          wholesalePriceGhs: productData.wholesalePriceGhs ?? null,
+          wholesalePriceUsd: productData.wholesalePriceUsd ?? null,
+          showPricePublic: productData.showPricePublic ?? false,
+          hsCode: productData.hsCode || '',
           publishedBuyer: productData.publishedBuyer ?? true,
           publishedPublic: productData.publishedPublic ?? true,
         };
@@ -427,26 +443,30 @@ export const usePlatformStore = create<PlatformStore>()(
         city,
         digitalAddress,
         deliveryMethod,
+        paymentMethodUsed,
       }) => {
-        const totalQty = get().cart.reduce((s, i) => s + Number(i.qty), 0) + ' Cartons';
+        const cartSnapshot = get().cart;
+        const totalQty = cartSnapshot.reduce((s, i) => s + Number(i.qty), 0) + ' Cartons';
         const productSummary =
-          get().cart.length === 1
-            ? get().cart[0].name
-            : get().cart.map((i) => `${i.name} (${i.qty} Cartons)`).join(' + ');
+          cartSnapshot.length === 1
+            ? cartSnapshot[0].name
+            : cartSnapshot.map((i) => `${i.name} (${i.qty} Cartons)`).join(' + ');
 
         const orderData = {
           buyerId,
           product: productSummary || 'Ghanaian Agricultural Consignment',
           quantity: totalQty,
-          destination: destination || (marketType === 'domestic' ? `${city || 'Accra'}, ${region || 'Greater Accra'}` : ''),
-          country: country || (marketType === 'domestic' ? 'Ghana' : ''),
-          incoterm:
-            incoterm ||
+          items: cartSnapshot.map((i) => ({
+            productId: i.productId,
+            cartons: Math.max(1, Number(i.qty) || 1),
+          })),
+          destination:
+            destination ||
             (marketType === 'domestic'
-              ? 'Local Cold-Chain Van Road Delivery'
-              : destination
-              ? `CIF ${destination}`
-              : 'CIF Port of Rotterdam'),
+              ? [city, region].filter(Boolean).join(', ')
+              : ''),
+          country: country || (marketType === 'domestic' ? 'Ghana' : ''),
+          incoterm: incoterm || deliveryMethod || '',
           shippingNotes,
           marketType: marketType || 'international',
           currency: currency || (marketType === 'domestic' ? 'GHS' : 'USD'),
@@ -454,6 +474,7 @@ export const usePlatformStore = create<PlatformStore>()(
           city,
           digitalAddress,
           deliveryMethod,
+          paymentMethodUsed,
         };
 
         const createdOrder = await api.orders.create(orderData);
@@ -485,26 +506,36 @@ export const usePlatformStore = create<PlatformStore>()(
         return createdOrder;
       },
 
-      updateMilestone: (orderId, milestoneIndex, location, note, notifyBuyer) => {
-        const milestoneName = SHIPMENT_MILESTONES[milestoneIndex];
-        const statusLabel =
-          milestoneIndex === 0
-            ? 'Confirmed'
-            : milestoneIndex <= 2
-            ? 'Processing'
-            : milestoneIndex === 3
-            ? 'Dispatched'
-            : milestoneIndex === 4
-            ? 'In Transit'
-            : 'Delivered';
+      updateMilestone: async (orderId, milestoneIndex, location, note, notifyBuyer) => {
+        const existingOrder = get().orders.find((o) => o.id === orderId);
+        const existingBuyer = get().buyers.find((b) => b.id === existingOrder?.buyerId);
+        const profile = resolveOrderFulfillment(existingOrder, existingBuyer);
+        const milestones = profile.milestones;
+        const lastIndex = milestones.length - 1;
+        const clampedIndex = Math.max(0, Math.min(milestoneIndex, lastIndex)) as MilestoneIndex;
+        const milestoneName = milestones[clampedIndex] || SHIPMENT_MILESTONES[clampedIndex] || 'Updated';
 
-        const newTimelineEvent = {
-          date: new Date().toISOString().split('T')[0],
-          time: 'Just now',
-          status: milestoneName,
+        let statusLabel: Order['statusLabel'];
+        if (clampedIndex === 0) {
+          statusLabel = 'Confirmed';
+        } else if (clampedIndex >= lastIndex) {
+          statusLabel = 'Delivered';
+        } else if (lastIndex === 4) {
+          // 5-stage domestic / air parcel tracks: 1-2 Processing, 3 Dispatched, 4 Delivered
+          statusLabel = clampedIndex <= 2 ? 'Processing' : 'Dispatched';
+        } else {
+          // 6-stage ocean shipment track: 1-2 Processing, 3 Dispatched, 4 In Transit, 5 Delivered
+          statusLabel =
+            clampedIndex <= 2 ? 'Processing' : clampedIndex === 3 ? 'Dispatched' : 'In Transit';
+        }
+
+        const updatedOrder = await api.orders.updateMilestone(orderId, {
+          milestoneIndex: clampedIndex,
+          statusLabel,
           location,
           note,
-        };
+          notifyBuyer,
+        });
 
         const newNotifs = notifyBuyer
           ? [
@@ -521,16 +552,7 @@ export const usePlatformStore = create<PlatformStore>()(
           : [];
 
         set((state) => ({
-          orders: state.orders.map((o) =>
-            o.id === orderId
-              ? {
-                  ...o,
-                  milestoneIndex,
-                  statusLabel,
-                  timeline: [newTimelineEvent, ...o.timeline],
-                }
-              : o
-          ),
+          orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
           notifications: [...newNotifs, ...state.notifications],
           adminActivity: [
             {
@@ -541,26 +563,13 @@ export const usePlatformStore = create<PlatformStore>()(
           ],
         }));
 
-        api.orders
-          .updateMilestone(orderId, {
-            milestoneIndex,
-            statusLabel,
-            location,
-            note,
-            notifyBuyer,
-          })
-          .catch((err) => {
-            console.warn('Backend milestone update fallback to local store:', err);
-          });
+        return updatedOrder;
       },
 
-      updateLogistics: (orderId, logistics) => {
+      updateLogistics: async (orderId, logistics) => {
+        const updatedOrder = await api.orders.updateLogistics(orderId, logistics);
         set((state) => ({
-          orders: state.orders.map((o) =>
-            o.id === orderId
-              ? { ...o, logistics: { ...o.logistics, ...logistics } }
-              : o
-          ),
+          orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
           adminActivity: [
             {
               text: `Logistics updated for Order ${orderId}`,
@@ -569,44 +578,20 @@ export const usePlatformStore = create<PlatformStore>()(
             ...state.adminActivity,
           ],
         }));
-
-        api.orders.updateLogistics(orderId, logistics).catch((err) => {
-          console.warn('Backend logistics update fallback to local store:', err);
-        });
+        return updatedOrder;
       },
 
-      updatePayment: (orderId, payment) => {
+      updatePayment: async (orderId, payment) => {
+        const updatedOrder = await api.orders.updatePayment(orderId, {
+          paymentStatus: payment.status,
+          paymentRef: payment.ref,
+          paymentDate: payment.date,
+          paidAmount: payment.paidAmount,
+        });
         set((state) => ({
-          orders: state.orders.map((o) => {
-            if (o.id !== orderId) return o;
-            const amountPaid =
-              payment.status === 'Paid in Full'
-                ? '100% Paid'
-                : payment.status === 'Deposit Paid'
-                ? 'Deposit Received'
-                : 'Pending';
-            const balance =
-              payment.status === 'Paid in Full' ? '0' : 'Balance Due on B/L';
-            return {
-              ...o,
-              paymentStatus: payment.status,
-              paymentRef: payment.ref ?? o.paymentRef,
-              paymentDate: payment.date ?? o.paymentDate,
-              amountPaid,
-              balance,
-            };
-          }),
+          orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
         }));
-
-        api.orders
-          .updatePayment(orderId, {
-            paymentStatus: payment.status,
-            paymentRef: payment.ref,
-            paymentDate: payment.date,
-          })
-          .catch((err) => {
-            console.warn('Backend payment update fallback to local store:', err);
-          });
+        return updatedOrder;
       },
 
       // Documents
@@ -656,20 +641,24 @@ export const usePlatformStore = create<PlatformStore>()(
         });
       },
 
-      // Notifications
+      // Notifications (backed by PostgreSQL /api/v1/notifications)
       notifications: [],
-      markNotificationRead: (id) =>
+      markNotificationRead: (id) => {
         set((state) => ({
           notifications: state.notifications.map((n) =>
             n.id === id ? { ...n, read: true } : n
           ),
-        })),
-      markAllNotificationsRead: (role) =>
+        }));
+        api.notifications.markRead(id).catch(() => {});
+      },
+      markAllNotificationsRead: (role) => {
         set((state) => ({
           notifications: state.notifications.map((n) =>
             n.role === role ? { ...n, read: true } : n
           ),
-        })),
+        }));
+        api.notifications.markAllRead().catch(() => {});
+      },
 
       // Admin Activity
       adminActivity: [],
@@ -827,10 +816,11 @@ export const usePlatformStore = create<PlatformStore>()(
             return;
           }
 
-          const [backendOrders, backendBuyers, backendDocs] = await Promise.allSettled([
+          const [backendOrders, backendBuyers, backendDocs, backendNotifs] = await Promise.allSettled([
             api.orders.list(),
             api.buyers.list(),
             api.documents.list(),
+            api.notifications.list(),
           ]);
 
           if (backendOrders.status === 'fulfilled' && Array.isArray(backendOrders.value)) {
@@ -842,6 +832,9 @@ export const usePlatformStore = create<PlatformStore>()(
           if (backendDocs.status === 'fulfilled' && Array.isArray(backendDocs.value)) {
             set({ documents: backendDocs.value });
           }
+          if (backendNotifs.status === 'fulfilled' && Array.isArray(backendNotifs.value)) {
+            set({ notifications: backendNotifs.value });
+          }
         } catch {
           // Gracefully continue with local store if backend is not reachable
         }
@@ -849,21 +842,18 @@ export const usePlatformStore = create<PlatformStore>()(
     }),
     {
       name: 'nyuli-platform-storage',
-      version: 8,
+      version: 9,
+      // Avoid persisting sensitive B2B buyers/orders/documents/notifications in localStorage
+      partialize: (state) => ({
+        user: state.user,
+        sidebarCollapsed: state.sidebarCollapsed,
+        cart: state.cart,
+      }),
       migrate: () => {
         return {
           user: emptyUser,
-          buyerDashboardEmptyPreview: false,
+          sidebarCollapsed: false,
           cart: [],
-          products: [],
-          buyers: [],
-          orders: [],
-          documents: [],
-          notifications: [],
-          adminActivity: [],
-          cms: defaultCMSState,
-          deliveryMethods: [],
-          siteContent: {},
         };
       },
     }

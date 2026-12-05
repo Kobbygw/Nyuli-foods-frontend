@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
 import { usePlatformStore } from '@/lib/store';
 import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
@@ -25,13 +26,23 @@ export default function ProductDetailPage() {
   );
   const caps = getBuyerCapabilities(currentBuyer);
 
-  const product = products.find((p) => p.id === id) || products[0];
+  const product = products.find((p) => p.id === id);
   usePageTitle(product ? `${product.name} — Wholesale Catalog` : 'Produce Details');
 
-  const [selectedImg, setSelectedImg] = useState(product?.image || '');
+  const [selectedImgState, setSelectedImgState] = useState<{
+    productId: string;
+    url: string;
+  }>({ productId: id || '', url: product?.image || '' });
+  const selectedImg =
+    selectedImgState.productId === (product?.id || id)
+      ? selectedImgState.url
+      : product?.image || '';
+  const setSelectedImg = (url: string) =>
+    setSelectedImgState({ productId: product?.id || id || '', url });
   const [isQuoteOpen, setIsQuoteOpen] = useState(false);
   const [quoteQty, setQuoteQty] = useState('');
   const [quoteNotes, setQuoteNotes] = useState('');
+  const [submittingQuote, setSubmittingQuote] = useState(false);
 
   if (!product) {
     return (
@@ -53,12 +64,32 @@ export default function ProductDetailPage() {
     );
   };
 
-  const handleQuoteSubmit = (e: React.FormEvent) => {
+  const handleQuoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsQuoteOpen(false);
-    showToast(`Quotation request for ${product.name} (${quoteQty || 'Per Spec'}) submitted to Trade Desk.`);
-    setQuoteQty('');
-    setQuoteNotes('');
+    if (submittingQuote) return;
+    setSubmittingQuote(true);
+    try {
+      await api.inquiries.create({
+        name: currentBuyer?.contact || user.name || 'Portal Buyer',
+        email: currentBuyer?.email || user.email || '',
+        company: currentBuyer?.company || user.company || 'Individual',
+        country: currentBuyer?.country || (caps.isDomestic ? 'Ghana' : 'International'),
+        product: product.name,
+        quantity: quoteQty.trim() || String(caps.defaultCartonQty),
+        unit: product.packaging || 'Cartons',
+        incoterm: caps.isDomestic ? 'Cold-Chain Road Delivery' : 'FOB Port of Tema',
+        message: quoteNotes.trim(),
+      });
+      setIsQuoteOpen(false);
+      showToast(`Quotation request for ${product.name} (${quoteQty || 'Per Spec'}) submitted to Trade Desk.`);
+      setQuoteQty('');
+      setQuoteNotes('');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to submit quotation request.';
+      showToast(msg, 'error');
+    } finally {
+      setSubmittingQuote(false);
+    }
   };
 
   return (

@@ -36,7 +36,52 @@ export interface LogisticsDetails {
   eta: string;
 }
 
-export type PaymentStatus = 'Unpaid' | 'Deposit Paid' | 'Paid in Full';
+export type PaymentStatus =
+  | 'Unpaid'
+  | 'Proof Submitted'
+  | 'Deposit Paid'
+  | 'Paid in Full';
+
+export type PricingUnit = 'kg' | 'lb' | 'carton' | 'bag';
+
+export interface OrderLineItem {
+  productId: string;
+  productName: string;
+  hsCode?: string;
+  packaging: string;
+  cartons: number;
+  pricingUnit: PricingUnit;
+  unitsPerCarton: number;
+  totalUnits: number;
+  currency: CurrencyType;
+  unitPrice: number | null;
+  pricePerCarton: number | null;
+  lineTotal: number | null;
+  tierApplied: 'standard' | 'wholesale' | 'quote';
+}
+
+export interface OrderMessage {
+  id: string;
+  orderId: string;
+  senderRole: UserRole;
+  senderName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface TelemetryRecord {
+  id: string;
+  order_id?: string | null;
+  carrier: string;
+  vessel: string;
+  route: string;
+  cargo: string;
+  reefer_temp: string;
+  eta: string;
+  status: string;
+  status_color: string;
+  timestamp: string;
+}
 
 export type OrderStatusLabel =
   | 'Pending Confirmation'
@@ -50,6 +95,7 @@ export interface Order {
   id: string;
   buyerId: string;
   buyerCompany: string;
+  buyerAccountType?: AccountType;
   contactName: string;
   product: string;
   quantity: string;
@@ -69,8 +115,17 @@ export interface Order {
   orderTotal: string;
   amountPaid: string;
   balance: string;
+  subtotalAmount?: number | null;
+  totalAmount?: number | null;
+  paidAmount?: number;
+  balanceAmount?: number | null;
   paymentRef: string;
   paymentDate: string;
+  paymentProofPath?: string;
+  paymentProofFilename?: string;
+  hasPaymentProof?: boolean;
+  paymentMethodUsed?: string;
+  lineItems?: OrderLineItem[];
   logistics: LogisticsDetails;
   timeline: TimelineEvent[];
 }
@@ -95,6 +150,15 @@ export interface Product {
   shelfLife: string;
   availability: ProductAvailability;
   priceMode: string;
+  pricingUnit?: PricingUnit;
+  weightPerCarton?: number;
+  priceGhs?: number | null;
+  priceUsd?: number | null;
+  wholesaleMinCartons?: number | null;
+  wholesalePriceGhs?: number | null;
+  wholesalePriceUsd?: number | null;
+  showPricePublic?: boolean;
+  hsCode?: string;
   publishedBuyer: boolean;
   publishedPublic: boolean;
 }
@@ -127,6 +191,7 @@ export interface Buyer {
   pendingUpgradeCountry?: string | null;
   pendingUpgradePort?: string | null;
   pendingUpgradeWebsite?: string | null;
+  emailVerified?: boolean | null;
 }
 
 export type DocumentType =

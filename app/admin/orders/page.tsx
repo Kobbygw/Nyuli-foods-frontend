@@ -8,34 +8,29 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import {
-  Package,
   Plus,
-  Ship,
   Clock,
   Layers,
   CheckCircle,
   Search,
-  Filter,
   Download,
   RotateCcw,
   Anchor,
   ArrowRight,
   Boxes,
-  FileSpreadsheet,
-  AlertCircle,
-  Building2,
-  Calendar,
-  ExternalLink,
-  MapPin,
   RefreshCw,
   Loader2,
   Truck,
-  Globe,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import {
+  filterDeliveryMethodsForBuyer,
+  getBuyerCapabilities,
+  resolveOrderFulfillment,
+} from '@/lib/buyer-capabilities';
+import { calculateProductLine, formatMoney } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
-import { GHANA_REGIONS, GHANA_MAJOR_CITIES, DOMESTIC_DELIVERY_METHODS } from '@/lib/constants';
-import { MarketType } from '@/types';
+import { GHANA_REGIONS, DOMESTIC_DELIVERY_METHODS } from '@/lib/constants';
 
 function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
   const router = useRouter();
@@ -72,17 +67,59 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
   const [payFilter, setPayFilter] = useState('ALL');
   const [portFilter, setPortFilter] = useState('ALL');
 
-  // Create Order Modal State
+  // Create Order Modal State (100% live DB driven — zero hardcoded defaults)
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const activeBuyers = buyers.filter((b) => b.status === 'Active');
-  const [createBuyerId, setCreateBuyerId] = useState(activeBuyers[0]?.id || 'buy-1');
-  const [createMarketType, setCreateMarketType] = useState<MarketType>('domestic');
-  const [createRegion, setCreateRegion] = useState('Greater Accra');
-  const [createCity, setCreateCity] = useState('Accra');
-  const [createDeliveryMethod, setCreateDeliveryMethod] = useState<string>(DOMESTIC_DELIVERY_METHODS[0]);
-  const [createProduct, setCreateProduct] = useState('Frozen Yam Chips');
-  const [createQty, setCreateQty] = useState('');
-  const [createIncoterm, setCreateIncoterm] = useState('CIF Port of Rotterdam');
+  const activeBuyers = useMemo(
+    () => buyers.filter((b) => b.status === 'Active'),
+    [buyers]
+  );
+  const availableProducts = useMemo(
+    () => products.filter((p) => p.publishedBuyer),
+    [products]
+  );
+  const [createBuyerId, setCreateBuyerId] = useState('');
+  const [createRegion, setCreateRegion] = useState('');
+  const [createCity, setCreateCity] = useState('');
+  const [createDestination, setCreateDestination] = useState('');
+  const [createDeliveryMethod, setCreateDeliveryMethod] = useState('');
+  const [createProductId, setCreateProductId] = useState('');
+  const [createCartons, setCreateCartons] = useState<string>('');
+
+  const selectedBuyer = useMemo(
+    () => activeBuyers.find((b) => b.id === createBuyerId) || activeBuyers[0] || null,
+    [activeBuyers, createBuyerId]
+  );
+  const selectedBuyerCaps = useMemo(
+    () => getBuyerCapabilities(selectedBuyer),
+    [selectedBuyer]
+  );
+  const selectedBuyerMethods = useMemo(
+    () => filterDeliveryMethodsForBuyer(deliveryMethods, selectedBuyerCaps),
+    [deliveryMethods, selectedBuyerCaps]
+  );
+  const selectedProduct = useMemo(
+    () => availableProducts.find((p) => p.id === createProductId) || availableProducts[0] || null,
+    [availableProducts, createProductId]
+  );
+  const effectiveDeliveryMethod =
+    selectedBuyerMethods.find((m) => m.name === createDeliveryMethod)?.name ||
+    selectedBuyerMethods[0]?.name ||
+    (selectedBuyerCaps.isDomestic
+      ? DOMESTIC_DELIVERY_METHODS[0]
+      : selectedBuyerCaps.isIndividual
+      ? 'Air Freight Cold-Chain Express'
+      : '');
+  const previewCartons = Math.max(
+    1,
+    Math.floor(Number(createCartons) || selectedBuyerCaps.defaultCartonQty)
+  );
+  const createLinePreview = useMemo(
+    () =>
+      selectedProduct
+        ? calculateProductLine(selectedProduct, previewCartons, selectedBuyerCaps.currency)
+        : null,
+    [selectedProduct, previewCartons, selectedBuyerCaps.currency]
+  );
 
   const tabs = [
     { label: 'All Orders', key: 'ALL' },
@@ -100,7 +137,11 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((o) => {
-      const matchTab = activeTab === 'ALL' || o.statusLabel === activeTab;
+      const matchTab =
+        activeTab === 'ALL' ||
+        (activeTab === 'In Transit'
+          ? o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched'
+          : o.statusLabel === activeTab);
       const matchMarket = marketFilter === 'ALL' || (o.marketType || 'international') === marketFilter;
       const matchPay = payFilter === 'ALL' || o.paymentStatus === payFilter;
       const matchPort = portFilter === 'ALL' || o.destination === portFilter;
@@ -126,14 +167,14 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
     }, 0);
   }, [filteredOrders]);
 
-  const totalValueFiltered = useMemo(() => {
-    return filteredOrders.reduce((sum, o) => {
-      const val = parseFloat((o.orderTotal || '0').replace(/[^0-9.]/g, '')) || 0;
-      return sum + val;
-    }, 0);
-  }, [filteredOrders]);
-
   const handleExportManifestCSV = () => {
+    const csvCell = (val: string) => {
+      const raw = String(val ?? '');
+      // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
     const headers = [
       'Consignment Ref',
       'Buyer Company',
@@ -150,33 +191,30 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
     ];
 
     const rows = filteredOrders.map((o) => [
-      `"${o.id}"`,
-      `"${o.buyerCompany.replace(/"/g, '""')}"`,
-      `"${o.country.replace(/"/g, '""')}"`,
-      `"${o.product.replace(/"/g, '""')}"`,
-      `"${o.quantity.replace(/"/g, '""')}"`,
-      `"${o.destination.replace(/"/g, '""')}"`,
-      `"${(o.incoterm || 'CIF').replace(/"/g, '""')}"`,
-      `"${o.statusLabel}"`,
-      `"${o.paymentStatus}"`,
-      `"${o.logistics?.carrier || 'Pending Booking'}"`,
-      `"${o.logistics?.containerNo || 'Pending Allocation'}"`,
-      `"${(o.orderTotal || 'Quote on Proforma').replace(/"/g, '""')}"`,
+      csvCell(o.id),
+      csvCell(o.buyerCompany),
+      csvCell(o.country),
+      csvCell(o.product),
+      csvCell(o.quantity),
+      csvCell(o.destination),
+      csvCell(o.incoterm || 'CIF'),
+      csvCell(o.statusLabel),
+      csvCell(o.paymentStatus),
+      csvCell(o.logistics?.carrier || 'Pending Booking'),
+      csvCell(o.logistics?.containerNo || 'Pending Allocation'),
+      csvCell(o.orderTotal || 'Quote on Proforma'),
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvText = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `NYULI_Export_Manifest_${new Date().toISOString().slice(0, 10)}.csv`
-    );
+    link.href = blobUrl;
+    link.download = `NYULI_Export_Manifest_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
 
     showToast('Export manifest CSV generated & downloaded.');
   };
@@ -192,33 +230,52 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
 
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createQty.trim()) return;
+    const qtyNum = Math.floor(Number(createCartons));
+    if (!qtyNum || qtyNum < 1) {
+      showToast('Please enter a valid carton quantity.', 'error');
+      return;
+    }
+    if (!selectedBuyer) {
+      showToast('No active buyer accounts available. Approve or register a buyer first.', 'error');
+      return;
+    }
+    if (!selectedProduct) {
+      showToast('No active catalog products available. Add a product first.', 'error');
+      return;
+    }
 
-    const buyer = buyers.find((b) => b.id === createBuyerId) || activeBuyers[0] || buyers[0];
-    if (!buyer) {
-      showToast('Please select a valid buyer account.', 'error');
+    const isDom = selectedBuyerCaps.isDomestic;
+    const regionVal = (createRegion || selectedBuyer.region || GHANA_REGIONS[0]).trim();
+    const cityVal = (createCity || selectedBuyer.city || '').trim();
+    const intlDest = (createDestination || selectedBuyer.port || selectedBuyer.country || '').trim();
+
+    if (isDom && !cityVal) {
+      showToast('Please enter a destination city for Ghana delivery.', 'error');
+      return;
+    }
+    if (!isDom && !intlDest) {
+      showToast('Please enter a destination port or delivery address.', 'error');
       return;
     }
 
     setCreating(true);
     try {
-      const isDom = createMarketType === 'domestic';
-      const destinationStr = isDom
-        ? `${createCity.trim()}, ${createRegion} Region`
-        : buyer.port || 'Port of Rotterdam, Netherlands';
+      const destinationStr = isDom ? `${cityVal}, ${regionVal} Region` : intlDest;
 
       const newOrder = await api.orders.create({
-        buyerId: buyer.id,
-        product: createProduct,
-        quantity: createQty.trim(),
+        buyerId: selectedBuyer.id,
+        product: selectedProduct.name,
+        quantity: `${qtyNum} Carton${qtyNum === 1 ? '' : 's'}`,
+        items: [{ productId: selectedProduct.id, cartons: qtyNum }],
         destination: destinationStr,
-        country: isDom ? 'Ghana' : buyer.country || 'Netherlands',
-        incoterm: isDom ? createDeliveryMethod : createIncoterm,
-        marketType: createMarketType,
-        currency: isDom ? 'GHS' : 'USD',
-        region: isDom ? createRegion : undefined,
-        city: isDom ? createCity.trim() : undefined,
-        deliveryMethod: isDom ? createDeliveryMethod : undefined,
+        country: isDom ? 'Ghana' : selectedBuyer.country || '',
+        incoterm: effectiveDeliveryMethod,
+        marketType: selectedBuyerCaps.market,
+        currency: selectedBuyerCaps.currency,
+        region: isDom ? regionVal : undefined,
+        city: isDom ? cityVal : undefined,
+        digitalAddress: isDom ? selectedBuyer.digitalAddress || undefined : undefined,
+        deliveryMethod: effectiveDeliveryMethod,
       });
 
       // Synchronize into Zustand store
@@ -227,16 +284,15 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
       }));
 
       setIsCreateOpen(false);
-      setCreateQty('');
-      showToast(
-        isDom
-          ? `Domestic Order ${newOrder.id} created successfully.`
-          : `Consignment ${newOrder.id} created successfully.`
-      );
+      setCreateCartons('');
+      setCreateDestination('');
+      setCreateCity('');
+      showToast(`Order ${newOrder.id} created (${selectedBuyerCaps.tierShortLabel}).`);
       router.push(`/admin/orders/${newOrder.id}`);
-    } catch (err: any) {
-      console.error('Failed to create consignment:', err);
-      showToast(err?.message || 'Failed to create consignment order.', 'error');
+    } catch (err: unknown) {
+      console.error('Failed to create order:', err);
+      const msg = err instanceof Error ? err.message : 'Failed to create order.';
+      showToast(msg, 'error');
     } finally {
       setCreating(false);
     }
@@ -442,12 +498,12 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
           <div className="w-full sm:w-auto flex flex-wrap items-center gap-2.5">
             <select
               value={marketFilter}
-              onChange={(e) => setMarketFilter(e.target.value as any)}
-              className="input-field text-[12.5px] sm:w-[160px]"
+              onChange={(e) => setMarketFilter(e.target.value as 'ALL' | 'domestic' | 'international')}
+              className="input-field text-[12.5px] sm:w-[175px]"
             >
               <option value="ALL">All Market Channels</option>
               <option value="domestic">Ghana Domestic</option>
-              <option value="international">Export Ocean Freight</option>
+              <option value="international">International (Air &amp; Ocean)</option>
             </select>
 
             <select
@@ -497,7 +553,10 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
               No export consignments match the selected filters.
             </div>
           ) : (
-            filteredOrders.map((o) => (
+            filteredOrders.map((o) => {
+              const rowBuyer = buyers.find((b) => b.id === o.buyerId);
+              const rowProfile = resolveOrderFulfillment(o, rowBuyer);
+              return (
               <Link
                 key={o.id}
                 href={`/admin/orders/${o.id}`}
@@ -507,7 +566,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                   <div className="flex items-center gap-1.5">
                     <span className="font-heading font-semibold text-forest text-[14px]">{o.id}</span>
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
-                      {o.marketType === 'domestic' ? 'Ghana' : 'Export'}
+                      {rowProfile.shortBadge}
                     </span>
                   </div>
                   <Badge status={o.statusLabel} />
@@ -522,7 +581,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
 
                 <div className="flex items-center justify-between text-[12px] pt-1 border-t border-hairline/60">
                   <span className="text-ink-secondary">
-                    Port: <span className="text-ink font-medium">{o.destination}</span>
+                    {rowProfile.destinationLabel}: <span className="text-ink font-medium">{o.destination || '—'}</span>
                   </span>
                   <span className="font-semibold text-ink tabular-nums">{o.orderTotal}</span>
                 </div>
@@ -534,7 +593,8 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                   </span>
                 </div>
               </Link>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -566,25 +626,28 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((o) => (
+                filteredOrders.map((o) => {
+                  const rowBuyer = buyers.find((b) => b.id === o.buyerId);
+                  const rowProfile = resolveOrderFulfillment(o, rowBuyer);
+                  return (
                   <tr
                     key={o.id}
                     onClick={() => router.push(`/admin/orders/${o.id}`)}
                     className="hover:bg-offwhite/50 cursor-pointer transition-colors"
                   >
-                    {/* Consignment Ref + Order Date + Incoterm */}
+                    {/* Consignment Ref + Order Date + Tier */}
                     <td className="py-3.5 px-5 whitespace-nowrap">
                       <div className="flex items-center gap-1.5 mb-0.5">
                         <span className="font-heading font-semibold text-forest text-[13.5px]">
                           {o.id}
                         </span>
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
-                          {o.marketType === 'domestic' ? 'Ghana' : 'Export'}
+                          {rowProfile.shortBadge}
                         </span>
                       </div>
                       <div className="text-[11px] text-ink-secondary tabular-nums">
                         {o.orderDate} &bull;{' '}
-                        <span className="font-medium text-ink">{o.incoterm || 'Standard'}</span>
+                        <span className="font-medium text-ink">{o.deliveryMethod || o.incoterm || 'Standard'}</span>
                       </div>
                     </td>
 
@@ -604,7 +667,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                         {o.product}
                       </div>
                       <div className="text-[11px] text-ink-secondary">
-                        {o.marketType === 'domestic' ? 'Local Wholesale Pack' : 'Standard Export Grade'}
+                        {rowProfile.tierLabel}
                       </div>
                     </td>
 
@@ -664,7 +727,8 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                       </Link>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -697,7 +761,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
         </div>
       </div>
 
-      {/* 6. Upgraded "Create Consignment" Modal */}
+      {/* 6. Tier-Aware "Create Order" Modal (Live DB Driven) */}
       {isCreateOpen && (
         <Modal
           isOpen={isCreateOpen}
@@ -705,49 +769,45 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
           title="Create Order / Consignment"
         >
           <form onSubmit={handleCreateOrder} className="space-y-4">
-            {/* Channel Switcher */}
-            <div className="grid grid-cols-2 gap-2 p-1 bg-surface-muted rounded-lg border border-border">
-              <button
-                type="button"
-                onClick={() => setCreateMarketType('domestic')}
-                className={`flex items-center justify-center gap-2 py-2 px-3 rounded text-[12.5px] font-medium transition-all ${
-                  createMarketType === 'domestic'
-                    ? 'bg-white text-forest shadow-sm border border-forest/20'
-                    : 'text-ink-secondary hover:text-ink'
-                }`}
-              >
-                <Truck className="w-3.5 h-3.5 text-forest" />
-                <span>Ghana Domestic</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreateMarketType('international')}
-                className={`flex items-center justify-center gap-2 py-2 px-3 rounded text-[12.5px] font-medium transition-all ${
-                  createMarketType === 'international'
-                    ? 'bg-white text-forest shadow-sm border border-forest/20'
-                    : 'text-ink-secondary hover:text-ink'
-                }`}
-              >
-                <Globe className="w-3.5 h-3.5 text-forest" />
-                <span>International Export</span>
-              </button>
-            </div>
-
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
                 Buyer / Customer Account *
               </label>
-              <select
-                value={createBuyerId}
-                onChange={(e) => setCreateBuyerId(e.target.value)}
-                className="input-field w-full text-[13px]"
-              >
-                {activeBuyers.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.company} ({b.buyerType === 'domestic' || b.country === 'Ghana' ? 'Ghana Domestic' : b.country} &bull; {b.contact})
-                  </option>
-                ))}
-              </select>
+              {activeBuyers.length === 0 ? (
+                <p className="text-[12.5px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
+                  No active buyer accounts found. Approve a buyer in the Buyers Directory first.
+                </p>
+              ) : (
+                <select
+                  value={selectedBuyer?.id || ''}
+                  onChange={(e) => {
+                    const nextBuyer = activeBuyers.find((b) => b.id === e.target.value);
+                    setCreateBuyerId(e.target.value);
+                    setCreateDeliveryMethod('');
+                    if (nextBuyer) {
+                      setCreateRegion(nextBuyer.region || '');
+                      setCreateCity(nextBuyer.city || '');
+                      setCreateDestination(nextBuyer.port || nextBuyer.country || '');
+                    }
+                  }}
+                  className="input-field w-full text-[13px]"
+                >
+                  {activeBuyers.map((b) => {
+                    const bCaps = getBuyerCapabilities(b);
+                    return (
+                      <option key={b.id} value={b.id}>
+                        {b.company} ({bCaps.tierShortLabel} · {b.contact})
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+              {selectedBuyer && (
+                <p className="text-[11.5px] text-forest font-medium mt-1.5">
+                  Account Tier: {selectedBuyerCaps.tierLabel} · Currency: {selectedBuyerCaps.currency}
+                  {selectedBuyerCaps.maxCartonQty ? ` · Max ${selectedBuyerCaps.maxCartonQty} cartons` : ''}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -756,43 +816,50 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                   Produce Commodity *
                 </label>
                 <select
-                  value={createProduct}
-                  onChange={(e) => setCreateProduct(e.target.value)}
+                  value={selectedProduct?.id || ''}
+                  onChange={(e) => setCreateProductId(e.target.value)}
                   className="input-field w-full text-[13px]"
                 >
-                  {products
-                    .filter((p) => p.publishedBuyer)
-                    .map((p) => (
-                      <option key={p.id} value={p.name}>
-                        {p.name} ({p.category})
-                      </option>
-                    ))}
+                  {availableProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.category})
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div>
                 <label className="block text-[12.5px] font-medium text-ink mb-1">
-                  Order Volume / Cartons *
+                  Carton Quantity *
                 </label>
                 <input
-                  type="text"
+                  type="number"
                   required
-                  placeholder={createMarketType === 'domestic' ? 'e.g. 50 Cartons' : 'e.g. 500 Cartons (5 MT)'}
-                  value={createQty}
-                  onChange={(e) => setCreateQty(e.target.value)}
-                  className="input-field w-full text-[13px]"
+                  min={1}
+                  max={selectedBuyerCaps.maxCartonQty ?? undefined}
+                  placeholder={`e.g. ${selectedBuyerCaps.defaultCartonQty}`}
+                  value={createCartons}
+                  onChange={(e) => setCreateCartons(e.target.value)}
+                  className="input-field w-full text-[13px] tabular-nums"
                 />
+                {createLinePreview && createCartons && (
+                  <p className="text-[11.5px] text-ink-secondary mt-1 tabular-nums">
+                    {createLinePreview.lineTotal !== null
+                      ? `Calculated total: ${formatMoney(createLinePreview.lineTotal, selectedBuyerCaps.currency)} (${createLinePreview.totalUnits} ${createLinePreview.pricingUnit})`
+                      : 'Pricing: Quote on Proforma'}
+                  </p>
+                )}
               </div>
             </div>
 
-            {createMarketType === 'domestic' ? (
+            {selectedBuyerCaps.isDomestic ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[12.5px] font-medium text-ink mb-1">
                     Ghana Region *
                   </label>
                   <select
-                    value={createRegion}
+                    value={createRegion || selectedBuyer?.region || GHANA_REGIONS[0]}
                     onChange={(e) => setCreateRegion(e.target.value)}
                     className="input-field w-full text-[13px]"
                   >
@@ -811,10 +878,10 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                   <input
                     type="text"
                     required
-                    value={createCity}
+                    value={createCity || selectedBuyer?.city || ''}
                     onChange={(e) => setCreateCity(e.target.value)}
                     className="input-field w-full text-[13px]"
-                    placeholder="e.g. Accra"
+                    placeholder="Enter delivery city"
                   />
                 </div>
 
@@ -823,18 +890,16 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                     Fulfillment Method *
                   </label>
                   <select
-                    value={createDeliveryMethod}
+                    value={effectiveDeliveryMethod}
                     onChange={(e) => setCreateDeliveryMethod(e.target.value)}
                     className="input-field w-full text-[13px]"
                   >
-                    {deliveryMethods.filter((m) => m.marketType === 'domestic' && m.isActive).length > 0
-                      ? deliveryMethods
-                          .filter((m) => m.marketType === 'domestic' && m.isActive)
-                          .map((m) => (
-                            <option key={m.id} value={m.name}>
-                              {m.name} {m.feeStructure ? `(${m.feeStructure})` : ''}
-                            </option>
-                          ))
+                    {selectedBuyerMethods.length > 0
+                      ? selectedBuyerMethods.map((m) => (
+                          <option key={m.id} value={m.name}>
+                            {m.name} {m.feeStructure ? `(${m.feeStructure})` : ''}
+                          </option>
+                        ))
                       : DOMESTIC_DELIVERY_METHODS.map((m) => (
                           <option key={m} value={m}>
                             {m}
@@ -847,44 +912,45 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Incoterm &amp; Shipping Route *
+                    {selectedBuyerCaps.isIndividual ? 'Delivery Address / City *' : 'Destination Port *'}
                   </label>
-                  <select
-                    value={createIncoterm}
-                    onChange={(e) => setCreateIncoterm(e.target.value)}
+                  <input
+                    type="text"
+                    required
+                    value={createDestination || selectedBuyer?.port || ''}
+                    onChange={(e) => setCreateDestination(e.target.value)}
+                    placeholder={
+                      selectedBuyerCaps.isIndividual
+                        ? 'Street address, city, country'
+                        : 'Destination port & country'
+                    }
                     className="input-field w-full text-[13px]"
-                  >
-                    {deliveryMethods.filter((m) => m.marketType === 'international' && m.isActive).length > 0
-                      ? deliveryMethods
-                          .filter((m) => m.marketType === 'international' && m.isActive)
-                          .map((m) => (
-                            <option key={m.id} value={m.name}>
-                              {m.name}
-                            </option>
-                          ))
-                      : (
-                        <>
-                          <option value="CIF Port of Rotterdam">CIF Port of Rotterdam (Netherlands)</option>
-                          <option value="CIF London Gateway">CIF London Gateway (United Kingdom)</option>
-                          <option value="CIF Port of Hamburg">CIF Port of Hamburg (Germany)</option>
-                          <option value="CIF Port of Antwerp">CIF Port of Antwerp (Belgium)</option>
-                          <option value="FOB Port of Tema">FOB Port of Tema (Ghana)</option>
-                          <option value="CFR Destination Port">CFR Destination Port</option>
-                        </>
-                      )}
-                  </select>
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Initial Milestone State
+                    {selectedBuyerCaps.isIndividual ? 'Air Delivery Method *' : 'Incoterm / Shipping Method *'}
                   </label>
-                  <input
-                    type="text"
-                    disabled
-                    value="Pending Commercial Confirmation"
-                    className="input-field w-full text-[13px] bg-offwhite text-ink-secondary"
-                  />
+                  <select
+                    value={effectiveDeliveryMethod}
+                    onChange={(e) => setCreateDeliveryMethod(e.target.value)}
+                    className="input-field w-full text-[13px]"
+                  >
+                    {selectedBuyerMethods.length > 0 ? (
+                      selectedBuyerMethods.map((m) => (
+                        <option key={m.id} value={m.name}>
+                          {m.name}
+                        </option>
+                      ))
+                    ) : selectedBuyerCaps.isIndividual ? (
+                      <option value="Air Freight Cold-Chain Express">
+                        Air Freight Cold-Chain Express
+                      </option>
+                    ) : (
+                      <option value="FOB Port of Tema">FOB Port of Tema</option>
+                    )}
+                  </select>
                 </div>
               </div>
             )}
@@ -899,16 +965,16 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
               </button>
               <button
                 type="submit"
-                disabled={creating}
+                disabled={creating || !selectedBuyer || !selectedProduct}
                 className="bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13px] font-medium transition-colors shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
                 {creating ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Creating Consignment...</span>
+                    <span>Creating Order...</span>
                   </>
                 ) : (
-                  <span>Create Consignment Order</span>
+                  <span>Create Order</span>
                 )}
               </button>
             </div>

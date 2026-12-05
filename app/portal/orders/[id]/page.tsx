@@ -6,24 +6,46 @@ import { useParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { Order } from '@/types';
+import { formatMoney } from '@/lib/pricing';
+import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
 import { MilestoneStepper } from '@/components/tracking/MilestoneStepper';
 import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { LogisticsCard } from '@/components/tracking/LogisticsCard';
+import { OrderMessageThread } from '@/components/orders/OrderMessageThread';
+import { ColdChainTelemetryPanel } from '@/components/orders/ColdChainTelemetryPanel';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { ArrowLeft, Download, FileText, CreditCard, Loader2, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  Download,
+  FileText,
+  CreditCard,
+  Loader2,
+  RefreshCw,
+  Upload,
+  FileDown,
+} from 'lucide-react';
 
 export default function OrderTrackingPage() {
   const params = useParams();
   const id = params?.id as string;
   usePageTitle(id ? `Order ${id} Tracking` : 'Order Tracking');
 
-  const { orders, documents, syncFromBackend } = usePlatformStore();
+  const { orders, buyers, user, documents, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null);
+
+  // Payment proof form state
+  const [showProofForm, setShowProofForm] = useState(false);
+  const [proofRef, setProofRef] = useState('');
+  const [proofAmount, setProofAmount] = useState('');
+  const [proofDate, setProofDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [submittingProof, setSubmittingProof] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -43,7 +65,18 @@ export default function OrderTrackingPage() {
   }, [id, orders, syncFromBackend]);
 
   const order = fetchedOrder || orders.find((o) => o.id === id);
-  const orderDocs = documents.filter((d) => d.orderId === order?.id);
+  const currentBuyer = buyers.find(
+    (b) =>
+      (order?.buyerId && b.id === order.buyerId) ||
+      (user.buyerId && b.id === user.buyerId) ||
+      (user.email && b.email.toLowerCase() === user.email.toLowerCase())
+  );
+  const profile = resolveOrderFulfillment(order, currentBuyer);
+  const orderDocs = documents.filter(
+    (d) =>
+      d.orderId === order?.id &&
+      (profile.allowedDocTypes.includes(d.type) || d.type === 'Other Documents')
+  );
 
   const handleManualSync = async () => {
     if (!id) return;
@@ -56,9 +89,9 @@ export default function OrderTrackingPage() {
           orders: state.orders.map((o) => (o.id === refreshed.id ? refreshed : o)),
         }));
       }
-      showToast('Consignment tracking telemetry updated from Port of Tema.');
+      showToast('Order status refreshed.');
     } catch {
-      showToast('Failed to refresh consignment telemetry.', 'error');
+      showToast('Failed to refresh order details.', 'error');
     } finally {
       setSyncing(false);
     }
@@ -74,12 +107,64 @@ export default function OrderTrackingPage() {
     }
   };
 
+  const handleDownloadPdf = async (docType: 'proforma' | 'invoice' | 'packing_list') => {
+    if (!order || downloadingPdf) return;
+    setDownloadingPdf(docType);
+    try {
+      await api.orders.downloadPdf(order.id, docType);
+      showToast('Trade document PDF downloaded.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to generate PDF.';
+      showToast(msg, 'error');
+    } finally {
+      setDownloadingPdf(null);
+    }
+  };
+
+  const handleSubmitPaymentProof = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order || !proofRef.trim() || submittingProof) return;
+    setSubmittingProof(true);
+    try {
+      let storagePath: string | undefined;
+      let filename: string | undefined;
+      if (proofFile) {
+        const uploaded = await api.upload.document(proofFile);
+        storagePath = uploaded.key || uploaded.url;
+        filename = proofFile.name;
+      }
+
+      const updated = await api.orders.submitPaymentProof(order.id, {
+        paymentRef: proofRef.trim(),
+        paymentDate: proofDate,
+        paymentMethod: order.paymentMethodUsed || undefined,
+        amountSent: Number(proofAmount) > 0 ? Number(proofAmount) : undefined,
+        storagePath,
+        filename,
+      });
+      setFetchedOrder(updated);
+      usePlatformStore.setState((state) => ({
+        orders: state.orders.map((o) => (o.id === updated.id ? updated : o)),
+      }));
+      setProofRef('');
+      setProofAmount('');
+      setProofFile(null);
+      setShowProofForm(false);
+      showToast('Payment reference submitted to NYULI Accounts for verification.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to submit payment proof.';
+      showToast(msg, 'error');
+    } finally {
+      setSubmittingProof(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="bg-white border border-hairline rounded p-12 text-center max-w-[600px] mx-auto my-8 shadow-2xs">
         <Loader2 className="w-8 h-8 text-forest animate-spin mx-auto mb-4" />
-        <p className="text-[15px] font-semibold text-ink">Loading Consignment Telemetry...</p>
-        <p className="text-[13px] text-ink-secondary mt-1">Fetching maritime tracking ex-Port of Tema.</p>
+        <p className="text-[15px] font-semibold text-ink">Loading Order Record...</p>
+        <p className="text-[13px] text-ink-secondary mt-1">Retrieving fulfillment and trade ledger details.</p>
       </div>
     );
   }
@@ -89,35 +174,70 @@ export default function OrderTrackingPage() {
       <div className="bg-white border border-hairline rounded p-12 text-center max-w-[600px] mx-auto my-8 shadow-2xs">
         <p className="text-[16px] font-semibold text-ink mb-2">Consignment {id} Not Found</p>
         <p className="text-[13.5px] text-ink-secondary mb-5">
-          This order reference is not associated with your verified importer account.
+          This order reference is not associated with your verified account.
         </p>
         <Link href="/portal/orders" className="bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2.5 rounded transition-colors inline-block">
-          &larr; Back to Consignments Directory
+          &larr; Back to Orders Directory
         </Link>
       </div>
     );
   }
 
+  const orderCurrency = order.currency || profile.currency;
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/portal/orders"
           className="inline-flex items-center gap-1.5 text-[13px] text-forest font-medium hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Consignments</span>
+          <span>Back to Orders</span>
         </Link>
 
-        <button
-          type="button"
-          onClick={handleManualSync}
-          disabled={syncing}
-          className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-forest'}`} />
-          <span>{syncing ? 'Syncing...' : 'Sync Telemetry'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {profile.allowProformaPdf && (
+            <button
+              type="button"
+              onClick={() => handleDownloadPdf('proforma')}
+              disabled={Boolean(downloadingPdf)}
+              className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5 text-forest" />
+              <span>{downloadingPdf === 'proforma' ? 'Generating...' : 'Proforma PDF'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleDownloadPdf('invoice')}
+            disabled={Boolean(downloadingPdf)}
+            className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 text-forest" />
+            <span>
+              {downloadingPdf === 'invoice' ? 'Generating...' : profile.invoicePdfLabel}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownloadPdf('packing_list')}
+            disabled={Boolean(downloadingPdf)}
+            className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 text-forest" />
+            <span>{downloadingPdf === 'packing_list' ? 'Generating...' : 'Packing List'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleManualSync}
+            disabled={syncing}
+            className="text-[12px] font-medium text-ink hover:text-forest border border-hairline bg-white hover:bg-offwhite px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-forest'}`} />
+            <span>{syncing ? 'Syncing...' : 'Refresh'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Order Header Card */}
@@ -126,20 +246,20 @@ export default function OrderTrackingPage() {
           <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
             <h2 className="font-heading font-semibold text-[22px] text-ink">{order.id}</h2>
             <span className="text-[11px] font-bold uppercase tracking-wider text-forest bg-sage/60 px-2 py-0.5 rounded">
-              {order.marketType === 'domestic' ? 'Ghana Domestic' : 'Ocean Export'}
+              {profile.shortBadge}
             </span>
             <Badge status={order.statusLabel} />
             <Badge status={order.paymentStatus} />
           </div>
           <p className="text-[14px] text-ink-secondary">
-            {order.product} · <strong className="text-ink tabular-nums">{order.quantity}</strong> · Ordered {order.orderDate} · {order.marketType === 'domestic' ? 'Destination:' : 'Discharge Port:'} <strong className="text-ink">{order.destination}</strong>
+            {order.product} · <strong className="text-ink tabular-nums">{order.quantity}</strong> · Ordered {order.orderDate} · {profile.destinationLabel}: <strong className="text-ink">{order.destination || '—'}</strong>
           </p>
         </div>
 
         {order.logistics?.eta && (
           <div className="bg-sage/60 border border-sage-dark rounded px-4 py-2.5 text-left lg:text-right shrink-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-forest">
-              {order.marketType === 'domestic' ? 'Expected Delivery' : 'Estimated Arrival'}
+              {profile.etaLabel}
             </p>
             <p className="font-heading font-semibold text-[16px] text-ink tabular-nums">
               {order.logistics.eta}
@@ -148,22 +268,95 @@ export default function OrderTrackingPage() {
         )}
       </div>
 
-      {/* Milestone Progress Stepper */}
-      <MilestoneStepper currentIndex={order.milestoneIndex} marketType={order.marketType} />
+      {/* Milestone Progress Stepper (4-Tier Aware) */}
+      <MilestoneStepper
+        currentIndex={order.milestoneIndex}
+        marketType={order.marketType}
+        profile={profile}
+      />
+
+      {/* Itemized Pricing Schedule (when structured line items exist) */}
+      {order.lineItems && order.lineItems.length > 0 && (
+        <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
+          <div className="px-6 py-3.5 border-b border-hairline flex items-center justify-between">
+            <h3 className="font-heading font-semibold text-[15px] text-ink">
+              Itemized Produce Schedule
+            </h3>
+            <span className="text-[12px] text-ink-secondary tabular-nums">
+              {order.lineItems.length} line{order.lineItems.length === 1 ? '' : 's'} · {orderCurrency}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[13px]">
+              <thead className="bg-offwhite border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">
+                <tr>
+                  <th className="py-2.5 px-6 font-semibold">Commodity</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Cartons</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Net Qty</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Unit Rate</th>
+                  <th className="py-2.5 px-6 font-semibold text-right">Line Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hairline">
+                {order.lineItems.map((item, idx) => (
+                  <tr key={`${item.productId}-${idx}`}>
+                    <td className="py-3 px-6">
+                      <span className="font-medium text-ink">{item.productName}</span>
+                      {item.tierApplied === 'wholesale' && (
+                        <span className="ml-2 text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage/60 px-1.5 py-0.5 rounded">
+                          Wholesale
+                        </span>
+                      )}
+                      {item.hsCode && (
+                        <span className="block text-[11px] text-ink-secondary font-mono">
+                          HS {item.hsCode}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right tabular-nums text-ink">{item.cartons}</td>
+                    <td className="py-3 px-4 text-right tabular-nums text-ink-secondary">
+                      {item.totalUnits} {item.pricingUnit}
+                    </td>
+                    <td className="py-3 px-4 text-right tabular-nums text-ink-secondary">
+                      {item.unitPrice !== null
+                        ? `${formatMoney(item.unitPrice, orderCurrency)} / ${item.pricingUnit}`
+                        : 'Quote'}
+                    </td>
+                    <td className="py-3 px-6 text-right tabular-nums font-semibold text-ink">
+                      {item.lineTotal !== null
+                        ? formatMoney(item.lineTotal, orderCurrency)
+                        : 'Quote'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Two Column Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Timeline + Order Documents */}
+        {/* Left Column: Timeline + Telemetry + Order Documents + Correspondence */}
         <div className="lg:col-span-7 space-y-6">
           <TrackingTimeline timeline={order.timeline} />
 
-          {/* Associated Order Documents */}
+          <ColdChainTelemetryPanel
+            orderId={order.id}
+            defaultContainerNo={order.logistics?.containerNo}
+            defaultCarrier={order.logistics?.carrier}
+            defaultCargo={order.product}
+            defaultRoute={`Kumasi -> ${order.destination}`}
+            defaultEta={order.logistics?.eta}
+          />
+
+          {/* Associated Order Documents (Tier-Scoped) */}
           <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
             <div className="px-6 py-4 border-b border-hairline flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-forest" />
                 <h3 className="font-heading font-semibold text-[15.5px] text-ink">
-                  {order.marketType === 'domestic' ? 'Delivery Notes & Invoices' : 'Consignment & Export Documents'}
+                  {profile.documentsTitle}
                 </h3>
               </div>
               <span className="text-[12px] text-ink-secondary">{orderDocs.length} file(s)</span>
@@ -171,9 +364,7 @@ export default function OrderTrackingPage() {
 
             {orderDocs.length === 0 ? (
               <div className="p-6 text-[13.5px] text-ink-secondary bg-offwhite/50">
-                {order.marketType === 'domestic'
-                  ? 'No domestic delivery receipts or invoices generated yet. Commercial waybills will appear here as the order progresses.'
-                  : 'No export documents uploaded for this order yet. Phytosanitary certificates and bills of lading will appear here as the consignment progresses.'}
+                {profile.emptyDocsHint}
               </div>
             ) : (
               <div className="divide-y divide-hairline">
@@ -198,25 +389,28 @@ export default function OrderTrackingPage() {
               </div>
             )}
           </div>
+
+          <OrderMessageThread orderId={order.id} currentRole="buyer" />
         </div>
 
-        {/* Right Column: Logistics Details + Payment Records */}
+        {/* Right Column: Logistics Details + Payment Records & Proof */}
         <div className="lg:col-span-5 space-y-6">
           <LogisticsCard
             logistics={order.logistics}
             marketType={order.marketType}
+            profile={profile}
             digitalAddress={order.digitalAddress}
             deliveryMethod={order.deliveryMethod}
             destination={order.destination}
           />
 
           {/* Payment Card */}
-          <div className="bg-white border border-hairline rounded p-6 shadow-2xs">
-            <div className="flex items-center justify-between mb-4">
+          <div className="bg-white border border-hairline rounded p-6 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-forest" />
                 <h3 className="font-heading font-semibold text-[15.5px] text-ink">
-                  Payment Information
+                  Payment Ledger
                 </h3>
               </div>
               <Badge status={order.paymentStatus} />
@@ -225,23 +419,147 @@ export default function OrderTrackingPage() {
             <dl className="divide-y divide-hairline text-[13.5px]">
               <div className="py-2.5 flex justify-between gap-4">
                 <dt className="text-ink-secondary">Order Total</dt>
-                <dd className="font-medium text-ink">{order.orderTotal}</dd>
+                <dd className="font-semibold text-ink tabular-nums">{order.orderTotal}</dd>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
                 <dt className="text-ink-secondary">Amount Paid</dt>
-                <dd className="text-ink">{order.amountPaid}</dd>
+                <dd className="text-ink tabular-nums">{order.amountPaid}</dd>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
                 <dt className="text-ink-secondary">Outstanding Balance</dt>
-                <dd className="font-semibold text-forest">{order.balance}</dd>
+                <dd className="font-semibold text-forest tabular-nums">{order.balance}</dd>
               </div>
+              {order.paymentMethodUsed && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-ink-secondary">Settlement Method</dt>
+                  <dd className="text-ink text-right">{order.paymentMethodUsed}</dd>
+                </div>
+              )}
               {order.paymentRef && (
                 <div className="py-2.5 flex justify-between gap-4">
-                  <dt className="text-ink-secondary">Wire Reference</dt>
+                  <dt className="text-ink-secondary">Payment Reference</dt>
                   <dd className="font-medium text-ink tabular-nums">{order.paymentRef}</dd>
                 </div>
               )}
+              {order.hasPaymentProof && (
+                <div className="py-2.5 flex justify-between items-center gap-4">
+                  <dt className="text-ink-secondary">Uploaded Receipt</dt>
+                  <dd>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        api.orders
+                          .downloadPaymentProof(order.id, order.paymentProofFilename || 'receipt.pdf')
+                          .catch((err) =>
+                            showToast(err instanceof Error ? err.message : 'Download failed', 'error')
+                          )
+                      }
+                      className="text-forest text-[12.5px] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{order.paymentProofFilename || 'Download Receipt'}</span>
+                    </button>
+                  </dd>
+                </div>
+              )}
             </dl>
+
+            {order.paymentStatus !== 'Paid in Full' && (
+              <div className="pt-2 border-t border-hairline">
+                {!showProofForm ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowProofForm(true)}
+                    className="w-full border border-forest text-forest hover:bg-forest hover:text-white text-[13px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {order.paymentRef
+                        ? 'Update Payment Proof / Receipt'
+                        : 'Submit MoMo / Wire Payment Proof'}
+                    </span>
+                  </button>
+                ) : (
+                  <form onSubmit={handleSubmitPaymentProof} className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[12.5px] font-semibold text-ink">
+                        Submit Payment Reference
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowProofForm(false)}
+                        className="text-[11.5px] text-ink-secondary hover:text-ink cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <div>
+                      <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                        Transaction / MoMo / SWIFT Reference *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={proofRef}
+                        onChange={(e) => setProofRef(e.target.value)}
+                        placeholder={
+                          order.marketType === 'domestic'
+                            ? 'e.g. MOMO-2026-88412'
+                            : 'e.g. SWIFT-NL-90341'
+                        }
+                        className="input-field text-[13px] tabular-nums"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                          Amount Sent ({orderCurrency})
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={proofAmount}
+                          onChange={(e) => setProofAmount(e.target.value)}
+                          placeholder={order.balanceAmount ? String(order.balanceAmount) : '0.00'}
+                          className="input-field text-[13px] tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                          Payment Date
+                        </label>
+                        <input
+                          type="date"
+                          value={proofDate}
+                          onChange={(e) => setProofDate(e.target.value)}
+                          className="input-field text-[13px] tabular-nums"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                        Receipt / Transfer Slip (PDF or Image, optional)
+                      </label>
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                        className="text-[12px] text-ink-secondary w-full"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={submittingProof}
+                      className="w-full bg-forest hover:bg-forest-dark text-white text-[13px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      {submittingProof && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{submittingProof ? 'Submitting...' : 'Submit Payment Proof'}</span>
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

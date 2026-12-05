@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
@@ -9,56 +9,227 @@ import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { api } from '@/lib/api';
-import { Buyer, BuyerStatus } from '@/types';
-import { ArrowLeft, Building2, ShieldCheck, Lock, Check, X, AlertTriangle, Loader2, Trash2 } from 'lucide-react';
+import { getBuyerCapabilities, BuyerTierKey } from '@/lib/buyer-capabilities';
+import { formatMoney } from '@/lib/pricing';
+import { GHANA_REGIONS } from '@/lib/constants';
+import { AccountType, Buyer, BuyerStatus, MarketType } from '@/types';
+import {
+  ArrowLeft,
+  ShieldCheck,
+  Lock,
+  Check,
+  X,
+  AlertTriangle,
+  Loader2,
+  Trash2,
+  MailCheck,
+  MailWarning,
+  Pencil,
+  FileText,
+  Download,
+  Save,
+} from 'lucide-react';
+
+const TIER_OPTIONS: Array<{
+  key: BuyerTierKey;
+  label: string;
+  buyerType: MarketType;
+  accountType: AccountType;
+}> = [
+  {
+    key: 'ghana_individual',
+    label: 'Ghana Individual (Domestic · GHS)',
+    buyerType: 'domestic',
+    accountType: 'individual',
+  },
+  {
+    key: 'ghana_company',
+    label: 'Ghana Wholesale Company (Domestic B2B · GHS)',
+    buyerType: 'domestic',
+    accountType: 'company',
+  },
+  {
+    key: 'international_individual',
+    label: 'International Individual (Air Express · USD)',
+    buyerType: 'international',
+    accountType: 'individual',
+  },
+  {
+    key: 'international_company',
+    label: 'Verified International Company (Commercial Export · USD)',
+    buyerType: 'international',
+    accountType: 'company',
+  },
+];
 
 export default function AdminBuyerDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
 
-  const { buyers, orders, setBuyerStatus, saveBuyerInternalNote, deleteBuyer, syncFromBackend } = usePlatformStore();
+  const { buyers, orders, documents, deleteBuyer, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   const storeBuyer = buyers.find((b) => b.id === id);
-  const [liveBuyer, setLiveBuyer] = useState<Buyer | null>(storeBuyer || null);
-  usePageTitle(liveBuyer?.company ? `${liveBuyer.company} Profile — Admin` : 'Buyer Profile — Admin');
+  const [fetchedBuyer, setFetchedBuyer] = useState<Buyer | null>(null);
   const [loading, setLoading] = useState(!storeBuyer);
   const [internalNote, setInternalNote] = useState(storeBuyer?.internalNotes || '');
+  const initializedNoteForId = useRef<string | null>(storeBuyer ? storeBuyer.id : null);
+
   const [modalStatus, setModalStatus] = useState<BuyerStatus | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletingBuyer, setDeletingBuyer] = useState(false);
   const [decidingUpgrade, setDecidingUpgrade] = useState<'approve' | 'decline' | null>(null);
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
 
+  // Admin Edit Profile & Tier modal state
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [editTier, setEditTier] = useState<BuyerTierKey>('international_company');
+  const [editCompany, setEditCompany] = useState('');
+  const [editContact, setEditContact] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editCountry, setEditCountry] = useState('');
+  const [editRegion, setEditRegion] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editDigitalAddress, setEditDigitalAddress] = useState('');
+  const [editPort, setEditPort] = useState('');
+  const [editWebsite, setEditWebsite] = useState('');
+
+  const buyer = fetchedBuyer?.id === id ? fetchedBuyer : storeBuyer || null;
+  usePageTitle(buyer?.company ? `${buyer.company} Profile — Admin` : 'Buyer Profile — Admin');
+
+  // Always fetch fresh buyer details (including live email_verified status) on mount / ID change
   useEffect(() => {
-    if (storeBuyer) {
-      setLiveBuyer(storeBuyer);
-      setInternalNote(storeBuyer.internalNotes || '');
-      setLoading(false);
-    } else if (id) {
-      setLoading(true);
-      api.buyers
-        .get(id)
-        .then((b) => {
-          if (b) {
-            setLiveBuyer(b);
-            setInternalNote(b.internalNotes || '');
-          }
-        })
-        .catch(() => {
-          // If direct fetch failed, try synchronizing the store
-          syncFromBackend().finally(() => setLoading(false));
-        })
-        .finally(() => setLoading(false));
+    if (!id) return;
+    let cancelled = false;
+    api.buyers
+      .get(id)
+      .then((b) => {
+        if (cancelled || !b) return;
+        setFetchedBuyer(b);
+        if (initializedNoteForId.current !== b.id) {
+          setInternalNote(b.internalNotes || '');
+          initializedNoteForId.current = b.id;
+        }
+        usePlatformStore.setState((state) => ({
+          buyers: state.buyers.some((item) => item.id === b.id)
+            ? state.buyers.map((item) => (item.id === b.id ? b : item))
+            : [...state.buyers, b],
+        }));
+      })
+      .catch(() => {
+        if (!cancelled) syncFromBackend();
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, syncFromBackend]);
+
+  const caps = useMemo(() => getBuyerCapabilities(buyer), [buyer]);
+
+  const bOrders = useMemo(
+    () => (buyer ? orders.filter((o) => o.buyerId === buyer.id) : []),
+    [orders, buyer]
+  );
+
+  const bDocs = useMemo(() => {
+    if (!buyer) return [];
+    const orderIds = new Set(bOrders.map((o) => o.id));
+    return documents.filter((d) => d.buyerId === buyer.id || (d.orderId && orderIds.has(d.orderId)));
+  }, [documents, buyer, bOrders]);
+
+  const financialSummary = useMemo(() => {
+    let totalAmount = 0;
+    let totalPaid = 0;
+    let totalBalance = 0;
+    let hasStructuredTotals = false;
+
+    for (const o of bOrders) {
+      if (typeof o.totalAmount === 'number' && !Number.isNaN(o.totalAmount)) {
+        totalAmount += o.totalAmount;
+        hasStructuredTotals = true;
+      }
+      if (typeof o.paidAmount === 'number' && !Number.isNaN(o.paidAmount)) {
+        totalPaid += o.paidAmount;
+      }
+      if (typeof o.balanceAmount === 'number' && !Number.isNaN(o.balanceAmount)) {
+        totalBalance += o.balanceAmount;
+      }
     }
-  }, [id, storeBuyer, syncFromBackend]);
+    return { totalAmount, totalPaid, totalBalance, hasStructuredTotals };
+  }, [bOrders]);
 
-  const buyer = liveBuyer || storeBuyer;
-  const bOrders = orders.filter((o) => o.buyerId === buyer?.id);
+  const openEditModal = () => {
+    if (!buyer) return;
+    setEditTier(caps.tierKey);
+    setEditCompany(buyer.company || '');
+    setEditContact(buyer.contact || '');
+    setEditPhone(buyer.phone || '');
+    setEditCountry(buyer.country || (caps.isDomestic ? 'Ghana' : ''));
+    setEditRegion(buyer.region || '');
+    setEditCity(buyer.city || '');
+    setEditDigitalAddress(buyer.digitalAddress || '');
+    setEditPort(buyer.port || '');
+    setEditWebsite(buyer.website || '');
+    setEditModalOpen(true);
+  };
 
-  if (loading) {
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!buyer) return;
+    const tierCfg = TIER_OPTIONS.find((t) => t.key === editTier) || TIER_OPTIONS[0];
+    const isDomesticEdit = tierCfg.buyerType === 'domestic';
+    const isIndividualEdit = tierCfg.accountType === 'individual';
+
+    if (!editContact.trim()) {
+      showToast('Contact / Full Name is required.', 'error');
+      return;
+    }
+    if (!isIndividualEdit && !editCompany.trim()) {
+      showToast('Company Name is required for business accounts.', 'error');
+      return;
+    }
+    if (!isDomesticEdit && (!editCountry.trim() || editCountry.trim().toLowerCase() === 'ghana')) {
+      showToast('Please enter a non-Ghana country for International accounts.', 'error');
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const updated = await api.buyers.updateProfile(buyer.id, {
+        buyerType: tierCfg.buyerType,
+        accountType: tierCfg.accountType,
+        company: isIndividualEdit ? editContact.trim() : editCompany.trim(),
+        contact: editContact.trim(),
+        phone: editPhone.trim(),
+        country: isDomesticEdit ? 'Ghana' : editCountry.trim(),
+        region: isDomesticEdit ? editRegion.trim() : '',
+        city: editCity.trim(),
+        digitalAddress: isDomesticEdit ? editDigitalAddress.trim() : '',
+        port: editPort.trim(),
+        website: isIndividualEdit ? '' : editWebsite.trim(),
+      });
+      setFetchedBuyer(updated);
+      usePlatformStore.setState((state) => ({
+        buyers: state.buyers.map((b) => (b.id === updated.id ? updated : b)),
+      }));
+      showToast(`Profile and account tier updated for ${updated.company}.`);
+      setEditModalOpen(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update buyer profile.';
+      showToast(msg, 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  if (loading && !buyer) {
     return (
       <div className="bg-white border border-hairline rounded p-16 text-center">
         <Loader2 className="w-6 h-6 animate-spin text-forest mx-auto mb-2" />
@@ -85,13 +256,16 @@ export default function AdminBuyerDetailPage() {
     if (!modalStatus || !buyer) return;
     setUpdatingStatus(true);
     try {
-      await api.buyers.updateStatus(buyer.id, modalStatus, internalNote);
-      setBuyerStatus(buyer.id, modalStatus);
-      setLiveBuyer({ ...buyer, status: modalStatus });
+      const updated = await api.buyers.updateStatus(buyer.id, modalStatus, internalNote);
+      setFetchedBuyer(updated);
+      usePlatformStore.setState((state) => ({
+        buyers: state.buyers.map((b) => (b.id === updated.id ? updated : b)),
+      }));
       showToast(`Account status updated to "${modalStatus}".`);
       setModalStatus(null);
-    } catch (err: any) {
-      showToast(err.message || 'Failed to update account status.', 'error');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update account status.';
+      showToast(msg, 'error');
     } finally {
       setUpdatingStatus(false);
     }
@@ -101,9 +275,12 @@ export default function AdminBuyerDetailPage() {
     if (!buyer) return;
     setSavingNote(true);
     try {
-      await api.buyers.updateStatus(buyer.id, buyer.status, internalNote);
-      saveBuyerInternalNote(buyer.id, internalNote);
-      setLiveBuyer({ ...buyer, internalNotes: internalNote });
+      const updated = await api.buyers.updateStatus(buyer.id, buyer.status, internalNote);
+      setFetchedBuyer(updated);
+      setInternalNote(updated.internalNotes || '');
+      usePlatformStore.setState((state) => ({
+        buyers: state.buyers.map((b) => (b.id === updated.id ? updated : b)),
+      }));
       showToast('Internal operations note saved to database.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to save internal note.';
@@ -118,12 +295,12 @@ export default function AdminBuyerDetailPage() {
     setDecidingUpgrade(action);
     try {
       const updated = await api.buyers.decideUpgrade(buyer.id, action, internalNote);
-      setLiveBuyer(updated);
+      setFetchedBuyer(updated);
       await syncFromBackend();
       showToast(
         action === 'approve'
-          ? `Promoted ${updated.company} to Verified International Company!`
-          : 'Upgrade request declined. Buyer remains active on their existing tier.'
+          ? `Promoted ${updated.company} to Verified International Company.`
+          : 'Upgrade request declined. Buyer has been notified and remains active on their existing tier.'
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to process upgrade decision.';
@@ -149,6 +326,23 @@ export default function AdminBuyerDetailPage() {
     }
   };
 
+  const handleDownloadDoc = async (docId: string, docName: string) => {
+    setDownloadingDocId(docId);
+    try {
+      await api.documents.download(docId, docName);
+      showToast(`Downloaded ${docName}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to download document.';
+      showToast(msg, 'error');
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
+
+  const editTierMeta = TIER_OPTIONS.find((t) => t.key === editTier) || TIER_OPTIONS[0];
+  const editIsDomestic = editTierMeta.buyerType === 'domestic';
+  const editIsIndividual = editTierMeta.accountType === 'individual';
+
   return (
     <div className="space-y-6">
       <Link
@@ -160,124 +354,305 @@ export default function AdminBuyerDetailPage() {
       </Link>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: KYC Profile + Order History */}
+        {/* Left Column: KYC Profile + Tier Capabilities + Order History + Documents */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Corporate Profile Card */}
+          {/* Buyer Profile Card */}
           <div className="bg-white border border-hairline rounded p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-hairline">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4 pb-4 border-b border-hairline">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="font-heading font-semibold text-[20px] text-ink">{buyer.company}</h2>
+                  <h2 className="font-heading font-semibold text-[20px] text-ink">
+                    {buyer.company}
+                  </h2>
                   <span
                     className={`text-[10.5px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                      buyer.accountType === 'individual'
-                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                      caps.isDomestic
+                        ? 'text-forest bg-sage/70 border-forest/20'
+                        : caps.isIndividual
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
                         : 'bg-offwhite text-ink-secondary border-hairline'
                     }`}
                   >
-                    {buyer.accountType === 'individual' ? 'Individual' : 'Company'}
-                  </span>
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-2 py-0.5 rounded">
-                    {buyer.buyerType === 'domestic' || buyer.country === 'Ghana' ? 'Ghana Domestic' : 'International'}
+                    {caps.tierLabel}
                   </span>
                 </div>
-                <p className="text-[13px] text-ink-secondary tabular-nums mt-0.5">
-                  Registered {buyer.registeredDate}
-                </p>
+                <div className="flex items-center gap-2.5 flex-wrap mt-1.5 text-[12.5px] text-ink-secondary">
+                  <span className="tabular-nums">Registered {buyer.registeredDate || '—'}</span>
+                  <span>&bull;</span>
+                  {buyer.emailVerified === true ? (
+                    <span className="inline-flex items-center gap-1 text-forest font-medium">
+                      <MailCheck className="w-3.5 h-3.5" />
+                      <span>Email Verified</span>
+                    </span>
+                  ) : buyer.emailVerified === false ? (
+                    <span className="inline-flex items-center gap-1 text-amber-800 font-medium">
+                      <MailWarning className="w-3.5 h-3.5" />
+                      <span>Email Unverified</span>
+                    </span>
+                  ) : (
+                    <span className="text-ink-secondary">No Linked Login</span>
+                  )}
+                </div>
               </div>
-              <Badge status={buyer.status} />
+              <div className="flex items-center gap-2">
+                <Badge status={buyer.status} />
+                <button
+                  type="button"
+                  onClick={openEditModal}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-medium border border-hairline rounded bg-white hover:bg-offwhite text-ink transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-forest" />
+                  <span>Edit Profile &amp; Tier</span>
+                </button>
+              </div>
             </div>
 
             <dl className="divide-y divide-hairline text-[13.5px]">
-              <div className="py-2.5 grid grid-cols-3">
-                <dt className="text-ink-secondary">Contact Person</dt>
-                <dd className="col-span-2 font-medium text-ink">{buyer.contact}</dd>
-              </div>
-              <div className="py-2.5 grid grid-cols-3">
-                <dt className="text-ink-secondary">Business Email</dt>
-                <dd className="col-span-2 text-ink">{buyer.email}</dd>
-              </div>
-              <div className="py-2.5 grid grid-cols-3">
-                <dt className="text-ink-secondary">Phone / WhatsApp</dt>
-                <dd className="col-span-2 text-ink tabular-nums">{buyer.phone}</dd>
-              </div>
-              <div className="py-2.5 grid grid-cols-3">
-                <dt className="text-ink-secondary">Country</dt>
-                <dd className="col-span-2 text-ink">{buyer.country}</dd>
-              </div>
-
-              {buyer.region && (
-                <div className="py-2.5 grid grid-cols-3">
-                  <dt className="text-ink-secondary">Ghana Region</dt>
-                  <dd className="col-span-2 text-ink">{buyer.region} Region</dd>
-                </div>
-              )}
-
-              {buyer.city && (
-                <div className="py-2.5 grid grid-cols-3">
-                  <dt className="text-ink-secondary">City / Town</dt>
-                  <dd className="col-span-2 text-ink">{buyer.city}</dd>
-                </div>
-              )}
-
-              {buyer.digitalAddress && (
-                <div className="py-2.5 grid grid-cols-3">
-                  <dt className="text-ink-secondary">GhanaPost Digital Address</dt>
-                  <dd className="col-span-2 text-forest font-mono font-medium">{buyer.digitalAddress}</dd>
-                </div>
-              )}
-
-              <div className="py-2.5 grid grid-cols-3">
+              <div className="py-2.5 grid grid-cols-3 gap-2">
                 <dt className="text-ink-secondary">
-                  {buyer.buyerType === 'domestic' || buyer.country === 'Ghana' ? 'Distribution Hub' : 'Destination Port'}
+                  {caps.isIndividual ? 'Full Name' : 'Contact Person'}
                 </dt>
-                <dd className="col-span-2 text-ink font-medium">{buyer.port || 'Accra Central Cold Hub'}</dd>
+                <dd className="col-span-2 font-medium text-ink">{buyer.contact || '—'}</dd>
               </div>
-              <div className="py-2.5 grid grid-cols-3">
-                <dt className="text-ink-secondary">Business Website</dt>
-                <dd className="col-span-2 text-ink truncate">
-                  {buyer.website ? (
-                    <a
-                      href={buyer.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-forest hover:underline"
-                    >
-                      {buyer.website}
-                    </a>
-                  ) : (
-                    '—'
-                  )}
-                </dd>
+              <div className="py-2.5 grid grid-cols-3 gap-2">
+                <dt className="text-ink-secondary">
+                  {caps.isIndividual ? 'Email Address' : 'Business Email'}
+                </dt>
+                <dd className="col-span-2 text-ink break-all">{buyer.email || '—'}</dd>
               </div>
+              <div className="py-2.5 grid grid-cols-3 gap-2">
+                <dt className="text-ink-secondary">Phone / WhatsApp</dt>
+                <dd className="col-span-2 text-ink tabular-nums">{buyer.phone || '—'}</dd>
+              </div>
+              <div className="py-2.5 grid grid-cols-3 gap-2">
+                <dt className="text-ink-secondary">Country</dt>
+                <dd className="col-span-2 text-ink">{buyer.country || '—'}</dd>
+              </div>
+
+              {caps.isDomestic && (
+                <>
+                  <div className="py-2.5 grid grid-cols-3 gap-2">
+                    <dt className="text-ink-secondary">Ghana Region</dt>
+                    <dd className="col-span-2 text-ink">
+                      {buyer.region ? `${buyer.region} Region` : '—'}
+                    </dd>
+                  </div>
+                  <div className="py-2.5 grid grid-cols-3 gap-2">
+                    <dt className="text-ink-secondary">City / Town</dt>
+                    <dd className="col-span-2 text-ink">{buyer.city || '—'}</dd>
+                  </div>
+                  <div className="py-2.5 grid grid-cols-3 gap-2">
+                    <dt className="text-ink-secondary">GhanaPost Digital GPS</dt>
+                    <dd className="col-span-2 text-forest font-mono font-medium">
+                      {buyer.digitalAddress || '—'}
+                    </dd>
+                  </div>
+                </>
+              )}
+
+              {caps.isDomestic && !caps.isIndividual && (
+                <div className="py-2.5 grid grid-cols-3 gap-2">
+                  <dt className="text-ink-secondary">Distribution Hub</dt>
+                  <dd className="col-span-2 text-ink font-medium">{buyer.port || '—'}</dd>
+                </div>
+              )}
+
+              {!caps.isDomestic && caps.isIndividual && (
+                <div className="py-2.5 grid grid-cols-3 gap-2">
+                  <dt className="text-ink-secondary">Delivery City / Address</dt>
+                  <dd className="col-span-2 text-ink font-medium">
+                    {buyer.city || buyer.port || '—'}
+                  </dd>
+                </div>
+              )}
+
+              {!caps.isDomestic && !caps.isIndividual && (
+                <div className="py-2.5 grid grid-cols-3 gap-2">
+                  <dt className="text-ink-secondary">Destination Port</dt>
+                  <dd className="col-span-2 text-ink font-medium">{buyer.port || '—'}</dd>
+                </div>
+              )}
+
+              {!caps.isIndividual && (
+                <div className="py-2.5 grid grid-cols-3 gap-2">
+                  <dt className="text-ink-secondary">Business Website</dt>
+                  <dd className="col-span-2 text-ink truncate">
+                    {buyer.website && /^https?:\/\//i.test(buyer.website.trim()) ? (
+                      <a
+                        href={buyer.website.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-forest hover:underline"
+                      >
+                        {buyer.website.trim()}
+                      </a>
+                    ) : buyer.website ? (
+                      <span className="text-ink-secondary">{buyer.website}</span>
+                    ) : (
+                      '—'
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
 
-          {/* Buyer Order History */}
-          <div className="bg-white border border-hairline rounded p-6">
-            <h3 className="font-heading font-semibold text-[15.5px] text-ink mb-3">
-              Order History ({bOrders.length})
-            </h3>
+          {/* Account Tier & Entitlements Summary */}
+          <div className="bg-white border border-hairline rounded p-6 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-heading font-semibold text-[15.5px] text-ink">
+                Tier Entitlements &amp; Ordering Rules
+              </h3>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-forest bg-sage/60 px-2 py-0.5 rounded">
+                {caps.currency}
+              </span>
+            </div>
+            <p className="text-[13px] text-ink-secondary leading-relaxed">{caps.tierSummary}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-[12.5px]">
+              <div className="bg-offwhite border border-hairline rounded p-3">
+                <p className="text-[11px] uppercase tracking-wider text-ink-secondary">Currency</p>
+                <p className="font-semibold text-ink mt-0.5">{caps.currencyLabel}</p>
+              </div>
+              <div className="bg-offwhite border border-hairline rounded p-3">
+                <p className="text-[11px] uppercase tracking-wider text-ink-secondary">Volume Rule</p>
+                <p className="font-semibold text-ink mt-0.5 tabular-nums">
+                  {caps.maxCartonQty
+                    ? `${caps.minCartonQty}–${caps.maxCartonQty} cartons`
+                    : `Min ${caps.minCartonQty} carton${caps.minCartonQty === 1 ? '' : 's'}`}
+                </p>
+              </div>
+              <div className="bg-offwhite border border-hairline rounded p-3">
+                <p className="text-[11px] uppercase tracking-wider text-ink-secondary">Logistics</p>
+                <p className="font-semibold text-ink mt-0.5">
+                  {caps.isDomestic
+                    ? 'Ghana Cold Road'
+                    : caps.canUseSeaFreight
+                    ? 'Ocean & Air Freight'
+                    : 'Air Express Parcel'}
+                </p>
+              </div>
+              <div className="bg-offwhite border border-hairline rounded p-3">
+                <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
+                  Proforma / PO
+                </p>
+                <p className="font-semibold text-ink mt-0.5">
+                  {caps.canUseCommercialTerms ? 'Enabled (B2B)' : 'Upfront Retail'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Buyer Order History + Financial Summary */}
+          <div className="bg-white border border-hairline rounded p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-heading font-semibold text-[15.5px] text-ink">
+                Order History ({bOrders.length})
+              </h3>
+              <Link
+                href={`/admin/orders?q=${encodeURIComponent(buyer.company)}`}
+                className="text-[12.5px] font-medium text-forest hover:underline"
+              >
+                View in Orders &rarr;
+              </Link>
+            </div>
+
+            {bOrders.length > 0 && financialSummary.hasStructuredTotals && (
+              <div className="grid grid-cols-3 gap-3 text-[12.5px]">
+                <div className="bg-offwhite border border-hairline rounded p-3">
+                  <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
+                    Total Ordered
+                  </p>
+                  <p className="font-semibold text-ink mt-0.5 tabular-nums">
+                    {formatMoney(financialSummary.totalAmount, caps.currency)}
+                  </p>
+                </div>
+                <div className="bg-offwhite border border-hairline rounded p-3">
+                  <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
+                    Recorded Paid
+                  </p>
+                  <p className="font-semibold text-forest mt-0.5 tabular-nums">
+                    {formatMoney(financialSummary.totalPaid, caps.currency)}
+                  </p>
+                </div>
+                <div className="bg-offwhite border border-hairline rounded p-3">
+                  <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
+                    Balance Due
+                  </p>
+                  <p className="font-semibold text-ink mt-0.5 tabular-nums">
+                    {formatMoney(financialSummary.totalBalance, caps.currency)}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {bOrders.length === 0 ? (
-              <p className="text-[13.5px] text-ink-secondary py-3">
+              <p className="text-[13.5px] text-ink-secondary py-2">
                 No orders placed by this buyer account yet.
               </p>
             ) : (
               <div className="divide-y divide-hairline text-[13.5px]">
                 {bOrders.map((o) => (
-                  <div key={o.id} className="py-3 flex items-center justify-between">
-                    <div>
+                  <div key={o.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
                       <Link
                         href={`/admin/orders/${o.id}`}
                         className="font-medium text-forest hover:underline tabular-nums"
                       >
                         {o.id}
                       </Link>
-                      <p className="text-[12px] text-ink-secondary">
-                        {o.product} · {o.quantity} · {o.orderDate}
+                      <p className="text-[12px] text-ink-secondary truncate">
+                        {o.product} &bull; {o.quantity} &bull; {o.orderTotal || '—'} &bull;{' '}
+                        {o.orderDate}
                       </p>
                     </div>
-                    <Badge status={o.statusLabel} />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge status={o.paymentStatus} />
+                      <Badge status={o.statusLabel} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Buyer Documents & Vault Records */}
+          <div className="bg-white border border-hairline rounded p-6 space-y-3">
+            <div className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-forest" />
+              <h3 className="font-heading font-semibold text-[15.5px] text-ink">
+                Buyer Documents ({bDocs.length})
+              </h3>
+            </div>
+            {bDocs.length === 0 ? (
+              <p className="text-[13.5px] text-ink-secondary py-1">
+                No trade, receipt, or compliance documents have been uploaded for this account yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-hairline text-[13.5px]">
+                {bDocs.map((d) => (
+                  <div key={d.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-ink truncate">
+                        {d.type}{' '}
+                        {d.orderId && (
+                          <span className="text-[11.5px] font-normal text-ink-secondary">
+                            ({d.orderId})
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[12px] text-ink-secondary truncate tabular-nums">
+                        {d.name} &bull; {d.size || 'File'} &bull; {d.date}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={downloadingDocId === d.id}
+                      onClick={() => handleDownloadDoc(d.id, d.name)}
+                      className="inline-flex items-center gap-1 text-forest font-medium text-[12.5px] hover:underline shrink-0 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{downloadingDocId === d.id ? 'Downloading...' : 'Download'}</span>
+                    </button>
                   </div>
                 ))}
               </div>
@@ -285,7 +660,7 @@ export default function AdminBuyerDetailPage() {
           </div>
         </div>
 
-        {/* Right Column: Account Status Actions & Internal Notes */}
+        {/* Right Column: Upgrade Review + Account Status Actions + Internal Notes */}
         <div className="lg:col-span-5 space-y-6">
           {/* Pending Tier Upgrade Request Review Card */}
           {buyer.pendingUpgradeType && (
@@ -297,7 +672,8 @@ export default function AdminBuyerDetailPage() {
                 </h3>
               </div>
               <p className="text-[12.5px] text-ink-secondary leading-relaxed">
-                This buyer requested an upgrade to a <strong className="text-ink">Verified International Company</strong> account:
+                This buyer requested an upgrade to a{' '}
+                <strong className="text-ink">Verified International Company</strong> account:
               </p>
               <div className="bg-white/90 border border-gold/30 rounded p-3 text-[12.5px] space-y-1">
                 <p>
@@ -306,7 +682,9 @@ export default function AdminBuyerDetailPage() {
                 </p>
                 <p>
                   <span className="text-ink-secondary">Destination Country:</span>{' '}
-                  <span className="text-ink font-medium">{buyer.pendingUpgradeCountry || '—'}</span>
+                  <span className="text-ink font-medium">
+                    {buyer.pendingUpgradeCountry || '—'}
+                  </span>
                 </p>
                 <p>
                   <span className="text-ink-secondary">Destination Port:</span>{' '}
@@ -359,7 +737,7 @@ export default function AdminBuyerDetailPage() {
               </h3>
             </div>
             <p className="text-[13px] text-ink-secondary">
-              Sensitive account actions require administrative confirmation.
+              Sensitive account actions require administrative confirmation and sync login access.
             </p>
 
             <div className="flex flex-wrap gap-2.5 pt-1">
@@ -367,7 +745,7 @@ export default function AdminBuyerDetailPage() {
                 <button
                   type="button"
                   onClick={() => setModalStatus('Active')}
-                  className="bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5"
+                  className="bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>Approve &amp; Activate</span>
@@ -378,7 +756,7 @@ export default function AdminBuyerDetailPage() {
                 <button
                   type="button"
                   onClick={() => setModalStatus('Rejected')}
-                  className="border border-red-200 text-red-700 hover:bg-red-50 text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5"
+                  className="border border-red-200 text-red-700 hover:bg-red-50 text-[13px] font-medium px-4 py-2 rounded transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                   <span>Reject Application</span>
@@ -436,13 +814,13 @@ export default function AdminBuyerDetailPage() {
               value={internalNote}
               onChange={(e) => setInternalNote(e.target.value)}
               className="input-field mb-3"
-              placeholder="Record payment terms, credit limits, or broker correspondence..."
+              placeholder="Record payment terms, verification notes, or trade desk correspondence..."
             />
             <button
               type="button"
               disabled={savingNote}
               onClick={handleSaveNote}
-              className="border border-forest text-forest hover:bg-forest hover:text-white text-[13px] font-medium px-4 py-1.5 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+              className="border border-forest text-forest hover:bg-forest hover:text-white text-[13px] font-medium px-4 py-1.5 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
             >
               {savingNote && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{savingNote ? 'Saving...' : 'Save Internal Note'}</span>
@@ -451,21 +829,242 @@ export default function AdminBuyerDetailPage() {
         </div>
       </div>
 
-      {/* Confirmation Modal */}
+      {/* Edit Profile & Account Tier Modal */}
+      <Modal
+        isOpen={editModalOpen}
+        onClose={() => !savingProfile && setEditModalOpen(false)}
+        title="Edit Buyer Profile & Account Tier"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleSaveProfile} className="space-y-4">
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Account Tier *
+            </label>
+            <select
+              value={editTier}
+              onChange={(e) => {
+                const next = e.target.value as BuyerTierKey;
+                setEditTier(next);
+                if (next === 'ghana_individual' || next === 'ghana_company') {
+                  setEditCountry('Ghana');
+                } else if (editCountry.trim().toLowerCase() === 'ghana') {
+                  setEditCountry('');
+                }
+              }}
+              className="input-field w-full"
+            >
+              {TIER_OPTIONS.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {!editIsIndividual && (
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Company Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editCompany}
+                  onChange={(e) => setEditCompany(e.target.value)}
+                  className="input-field w-full"
+                />
+              </div>
+            )}
+
+            <div className={editIsIndividual ? 'sm:col-span-2' : ''}>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                {editIsIndividual ? 'Full Name *' : 'Contact Person *'}
+              </label>
+              <input
+                type="text"
+                required
+                value={editContact}
+                onChange={(e) => setEditContact(e.target.value)}
+                className="input-field w-full"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Phone / WhatsApp
+              </label>
+              <input
+                type="text"
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+                className="input-field w-full"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Country *
+              </label>
+              <input
+                type="text"
+                required
+                disabled={editIsDomestic}
+                value={editIsDomestic ? 'Ghana' : editCountry}
+                onChange={(e) => setEditCountry(e.target.value)}
+                placeholder="e.g. United Kingdom, Netherlands, USA"
+                className="input-field w-full disabled:bg-offwhite disabled:text-ink-secondary"
+              />
+            </div>
+          </div>
+
+          {editIsDomestic ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Ghana Region
+                </label>
+                <select
+                  value={editRegion}
+                  onChange={(e) => setEditRegion(e.target.value)}
+                  className="input-field w-full"
+                >
+                  <option value="">Select region...</option>
+                  {GHANA_REGIONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r} Region
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  City / Town
+                </label>
+                <input
+                  type="text"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  className="input-field w-full"
+                />
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  GhanaPost GPS
+                </label>
+                <input
+                  type="text"
+                  value={editDigitalAddress}
+                  onChange={(e) => setEditDigitalAddress(e.target.value)}
+                  placeholder="e.g. AK-039-5028"
+                  className="input-field w-full"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {editIsDomestic && !editIsIndividual && (
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Distribution Hub
+                </label>
+                <input
+                  type="text"
+                  value={editPort}
+                  onChange={(e) => setEditPort(e.target.value)}
+                  className="input-field w-full"
+                />
+              </div>
+            )}
+
+            {!editIsDomestic && editIsIndividual && (
+              <div className="sm:col-span-2">
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Delivery City / Street Address
+                </label>
+                <input
+                  type="text"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  className="input-field w-full"
+                />
+              </div>
+            )}
+
+            {!editIsDomestic && !editIsIndividual && (
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Destination Port
+                </label>
+                <input
+                  type="text"
+                  value={editPort}
+                  onChange={(e) => setEditPort(e.target.value)}
+                  className="input-field w-full"
+                />
+              </div>
+            )}
+
+            {!editIsIndividual && (
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Business Website
+                </label>
+                <input
+                  type="text"
+                  value={editWebsite}
+                  onChange={(e) => setEditWebsite(e.target.value)}
+                  placeholder="https://"
+                  className="input-field w-full"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-hairline">
+            <button
+              type="button"
+              disabled={savingProfile}
+              onClick={() => setEditModalOpen(false)}
+              className="border border-hairline hover:bg-offwhite px-4 py-2 rounded text-[13px] font-medium disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            >
+              {savingProfile ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>{savingProfile ? 'Saving...' : 'Save Changes'}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Status Transition Confirmation Modal */}
       <Modal
         isOpen={modalStatus !== null}
         onClose={() => setModalStatus(null)}
         title="Confirm Account Status Transition"
       >
         <p className="text-[14px] text-ink-secondary leading-relaxed mb-6">
-          Are you sure you want to transition <strong className="text-ink">{buyer.company}</strong> to status <strong className="text-forest">{modalStatus}</strong>?
+          Are you sure you want to transition{' '}
+          <strong className="text-ink">{buyer.company}</strong> to status{' '}
+          <strong className="text-forest">{modalStatus}</strong>?
         </p>
         <div className="flex justify-end gap-2.5">
           <button
             type="button"
             disabled={updatingStatus}
             onClick={() => setModalStatus(null)}
-            className="border border-hairline px-4 py-2 rounded text-[13.5px] disabled:opacity-50"
+            className="border border-hairline px-4 py-2 rounded text-[13.5px] disabled:opacity-50 cursor-pointer"
           >
             Cancel
           </button>
@@ -473,7 +1072,7 @@ export default function AdminBuyerDetailPage() {
             type="button"
             disabled={updatingStatus}
             onClick={handleConfirmStatus}
-            className="bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium disabled:opacity-50 inline-flex items-center gap-1.5"
+            className="bg-forest hover:bg-forest-dark text-white px-5 py-2 rounded text-[13.5px] font-medium disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
           >
             {updatingStatus && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{updatingStatus ? 'Updating...' : 'Confirm Transition'}</span>
@@ -498,17 +1097,20 @@ export default function AdminBuyerDetailPage() {
                 Delete {buyer.company}?
               </h4>
               <p className="text-[13px] text-ink-secondary leading-relaxed">
-                This permanently removes <strong className="text-ink">{buyer.company}</strong> ({buyer.email}) and revokes their portal login.
+                This permanently removes <strong className="text-ink">{buyer.company}</strong> (
+                {buyer.email}) and revokes their portal login.
                 {bOrders.length > 0 && (
                   <>
                     {' '}
-                    It will also delete <strong className="text-red-700">{bOrders.length} associated order{bOrders.length === 1 ? '' : 's'}</strong> and linked trade documents.
+                    It will also delete{' '}
+                    <strong className="text-red-700">
+                      {bOrders.length} associated order{bOrders.length === 1 ? '' : 's'}
+                    </strong>{' '}
+                    and linked trade documents.
                   </>
                 )}
               </p>
-              <p className="text-[12px] text-red-700 font-medium">
-                This action cannot be undone.
-              </p>
+              <p className="text-[12px] text-red-700 font-medium">This action cannot be undone.</p>
             </div>
           </div>
 

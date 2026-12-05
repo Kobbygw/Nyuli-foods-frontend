@@ -795,9 +795,10 @@ export default function AdminContentPage() {
                     type="text"
                     value={pillar.tag}
                     onChange={(e) => {
-                      const updated = [...pillarsForm];
-                      updated[index].tag = e.target.value;
-                      setPillarsForm(updated);
+                      const val = e.target.value;
+                      setPillarsForm((prev) =>
+                        prev.map((item, i) => (i === index ? { ...item, tag: val } : item))
+                      );
                     }}
                     className="input-field text-[12px] max-w-[260px]"
                     placeholder="Credential Tag (e.g. -35°C IQF Freezing)"
@@ -813,9 +814,10 @@ export default function AdminContentPage() {
                       type="text"
                       value={pillar.title}
                       onChange={(e) => {
-                        const updated = [...pillarsForm];
-                        updated[index].title = e.target.value;
-                        setPillarsForm(updated);
+                        const val = e.target.value;
+                        setPillarsForm((prev) =>
+                          prev.map((item, i) => (i === index ? { ...item, title: val } : item))
+                        );
                       }}
                       className="input-field font-semibold text-[13.5px]"
                     />

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
-import { clearLocalAuthState, hasValidClientSession } from '@/lib/auth';
+import { clearLocalAuthState, hasValidClientSession, setClientSessionCookies } from '@/lib/auth';
 import { User, UserRole } from '@/types';
 import { ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Clock } from 'lucide-react';
 
@@ -29,13 +29,21 @@ function LoginFormContent() {
   useEffect(() => {
     if (user?.id && user?.email) {
       if (hasValidClientSession()) {
-        const target = user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
+        const isSafeRedirect =
+          redirectTarget.startsWith('/') &&
+          !redirectTarget.startsWith('//') &&
+          !(user.role === 'buyer' && redirectTarget.startsWith('/admin'));
+        const target = isSafeRedirect
+          ? redirectTarget
+          : user.role === 'admin'
+          ? '/admin/dashboard'
+          : '/portal/dashboard';
         router.replace(target);
       } else {
         clearLocalAuthState();
       }
     }
-  }, [user, router]);
+  }, [user, router, redirectTarget]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,7 +51,7 @@ function LoginFormContent() {
     setAuthError(null);
 
     try {
-      const data = await api.auth.login({ email: email.trim(), password: password.trim() });
+      const data = await api.auth.login({ email: email.trim(), password });
 
       const initials = data.user.name
         ? data.user.name
@@ -66,13 +74,8 @@ function LoginFormContent() {
         emailVerified: data.user.email_verified ?? true,
       };
 
-      if (data.access_token) {
-        localStorage.setItem('nyuli_access_token', data.access_token);
-        document.cookie = `nyuli_access_token=${data.access_token}; path=/; max-age=86400; SameSite=Lax`;
-      }
-
+      setClientSessionCookies(data.access_token, userObj.role);
       setUser(userObj);
-      document.cookie = `nyuli_session=${userObj.role}; path=/; max-age=86400; SameSite=Lax`;
       void syncFromBackend();
       showToast(`Signed in successfully as ${userObj.name}`);
 

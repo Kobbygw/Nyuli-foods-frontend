@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import { setClientSessionCookies } from '@/lib/auth';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { InvitationVerifyInfo, User, UserRole } from '@/types';
@@ -138,11 +139,7 @@ function InviteAcceptContent() {
         buyerId: data.user.buyer_id || undefined,
       };
 
-      if (data.access_token) {
-        localStorage.setItem('nyuli_access_token', data.access_token);
-        document.cookie = `nyuli_access_token=${data.access_token}; path=/; max-age=86400; SameSite=Lax`;
-      }
-      document.cookie = `nyuli_session=${userObj.role}; path=/; max-age=86400; SameSite=Lax`;
+      setClientSessionCookies(data.access_token, userObj.role);
 
       setUser(userObj);
       setCompleted(true);
