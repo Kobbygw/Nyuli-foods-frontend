@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/Badge';
 import { SpecSheetDownloadButton } from '@/components/public/SpecSheetDownloadButton';
 import { CurrencyType, Product } from '@/types';
 import { formatProductRateSummary, formatPublicProductPricing } from '@/lib/pricing';
-import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import {
   ArrowRight,
   Package,
@@ -30,6 +29,7 @@ export interface ProduceDetailModalProps {
   onAddToCart?: (product: Product) => void;
   isBuyerPortal?: boolean;
   currency?: CurrencyType;
+  allowWholesale?: boolean;
 }
 
 export function ProduceDetailModal({
@@ -40,6 +40,7 @@ export function ProduceDetailModal({
   onAddToCart,
   isBuyerPortal = false,
   currency,
+  allowWholesale = true,
 }: ProduceDetailModalProps) {
   const [activeImage, setActiveImage] = useState<string>('');
   const [cachedProduct, setCachedProduct] = useState<Product | null>(product);
@@ -189,7 +190,7 @@ export function ProduceDetailModal({
                 if (isBuyerPortal) {
                   const resolvedCurrency: CurrencyType =
                     currency || (activeProduct.priceGhs && !activeProduct.priceUsd ? 'GHS' : 'USD');
-                  const rate = formatProductRateSummary(activeProduct, resolvedCurrency);
+                  const rate = formatProductRateSummary(activeProduct, resolvedCurrency, allowWholesale);
                   const fallback =
                     (activeProduct.priceMode || '').trim().toLowerCase() === 'calculated'
                       ? 'Quote on Proforma'
@@ -204,10 +205,19 @@ export function ProduceDetailModal({
                               {rate.cartonRateLabel}
                             </span>
                           )}
-                          {rate.wholesaleLabel && (
+                          {allowWholesale && rate.wholesaleLabel && (
                             <span className="block text-[11px] font-medium text-forest">
                               Bulk: {rate.wholesaleLabel}
                             </span>
+                          )}
+                          {!allowWholesale && (
+                            <Link
+                              href="/portal/settings#upgrade"
+                              onClick={onClose}
+                              className="block text-[11px] font-medium text-forest hover:underline mt-0.5"
+                            >
+                              Upgrade to Company for Wholesale Rates &rarr;
+                            </Link>
                           )}
                         </>
                       ) : (

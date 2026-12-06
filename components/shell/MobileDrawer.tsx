@@ -41,7 +41,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   const pathname = usePathname();
   const { user, buyers, orders } = usePlatformStore();
   const [loggingOut, setLoggingOut] = useState(false);
-  const isAdmin = user.role === 'admin';
+  const isAdmin = user.role === 'admin' && pathname.startsWith('/admin');
 
   // Automatically close drawer when route changes
   useEffect(() => {

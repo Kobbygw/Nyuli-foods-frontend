@@ -67,16 +67,24 @@ export function emitSessionExpired(reason?: string) {
 }
 
 /**
- * Stores client session cookies with Secure flag automatically enabled over HTTPS.
+ * Stores the client session token cookie with Secure flag automatically enabled over HTTPS.
+ * Omit maxAgeSeconds (or pass null) for a browser-session cookie when "Remember me" is unchecked.
  */
-export function setClientSessionCookies(accessToken: string | undefined, role: string, maxAgeSeconds = 86400) {
+export function setClientSessionCookies(
+  accessToken: string | undefined,
+  _role?: string,
+  maxAgeSeconds?: number | null
+) {
   if (typeof window === 'undefined') return;
   const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+  const maxAgePart =
+    typeof maxAgeSeconds === 'number' && maxAgeSeconds > 0
+      ? `; max-age=${maxAgeSeconds}`
+      : '';
   if (accessToken) {
     localStorage.setItem('nyuli_access_token', accessToken);
-    document.cookie = `nyuli_access_token=${accessToken}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${secureFlag}`;
+    document.cookie = `nyuli_access_token=${accessToken}; path=/${maxAgePart}; SameSite=Lax${secureFlag}`;
   }
-  document.cookie = `nyuli_session=${role}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${secureFlag}`;
 }
 
 /**

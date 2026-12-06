@@ -1,14 +1,19 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { Bell, CheckCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export default function AdminNotificationsPage() {
-  const { user, notifications, markNotificationRead, markAllNotificationsRead } =
+  const { notifications, markNotificationRead, markAllNotificationsRead, syncFromBackend } =
     usePlatformStore();
+
+  useEffect(() => {
+    void syncFromBackend();
+  }, [syncFromBackend]);
+
   const adminNotifs = notifications.filter((n) => n.role === 'admin');
 
   return (

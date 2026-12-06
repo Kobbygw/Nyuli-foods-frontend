@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { api } from '@/lib/api';
-import { Order } from '@/types';
+import { Order, PaystackConfig, PaymentTransaction } from '@/types';
 import { formatMoney } from '@/lib/pricing';
 import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
@@ -25,6 +25,9 @@ import {
   RefreshCw,
   Upload,
   FileDown,
+  Smartphone,
+  CheckCircle2,
+  ShieldCheck,
 } from 'lucide-react';
 
 export default function OrderTrackingPage() {
@@ -47,22 +50,98 @@ export default function OrderTrackingPage() {
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [submittingProof, setSubmittingProof] = useState(false);
 
+  // Paystack checkout & verification state
+  const [paystackConfig, setPaystackConfig] = useState<PaystackConfig | null>(null);
+  const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
+  const [initiatingPaystack, setInitiatingPaystack] = useState(false);
+  const [verifyingPaystack, setVerifyingPaystack] = useState(false);
+  const [payMode, setPayMode] = useState<'full' | 'deposit'>('full');
+  const [depositAmountInput, setDepositAmountInput] = useState('');
+  const verifiedRefHandled = React.useRef<string | null>(null);
+
+  useEffect(() => {
+    api.payments
+      .getPaystackConfig()
+      .then((cfg) => setPaystackConfig(cfg))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    api.payments
+      .listForOrder(id)
+      .then((list) => setTransactions(list))
+      .catch(() => {});
+  }, [id]);
+
+  // Verify Paystack redirect callback (?paystack_ref=...) automatically
+  useEffect(() => {
+    if (!id || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('paystack_ref') || params.get('reference') || params.get('trxref');
+    if (!ref || verifiedRefHandled.current === ref) return;
+    verifiedRefHandled.current = ref;
+
+    setVerifyingPaystack(true);
+    api.payments
+      .verifyPaystack(ref)
+      .then((res) => {
+        if (res.order) {
+          setFetchedOrder(res.order);
+          usePlatformStore.setState((state) => ({
+            orders: state.orders.map((o) => (o.id === res.order.id ? res.order : o)),
+          }));
+        }
+        setTransactions((prev) => [
+          res.transaction,
+          ...prev.filter((t) => t.reference !== res.transaction.reference),
+        ]);
+        if (res.verified) {
+          showToast(
+            `Payment verified (${formatMoney(res.transaction.amountMajor, res.transaction.currency)}). Order status: ${res.order.paymentStatus}.`
+          );
+        } else {
+          showToast(
+            `Payment status: ${res.status}. If you completed MoMo approval, click Verify again in a moment.`,
+            'error'
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        showToast(
+          err instanceof Error ? err.message : 'Unable to verify Paystack transaction.',
+          'error'
+        );
+      })
+      .finally(() => {
+        setVerifyingPaystack(false);
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, '', cleanUrl);
+      });
+  }, [id, showToast]);
+
+  const attemptedFetchIdRef = React.useRef<string | null>(null);
+
   useEffect(() => {
     if (!id) return;
     const existing = orders.find((o) => o.id === id);
     if (existing) {
       setFetchedOrder(existing);
-    } else {
-      setLoading(true);
-      api.orders
-        .get(id)
-        .then((o) => {
-          if (o && o.id) setFetchedOrder(o);
-        })
-        .catch(() => syncFromBackend())
-        .finally(() => setLoading(false));
+      return;
     }
-  }, [id, orders, syncFromBackend]);
+    if (attemptedFetchIdRef.current === id) return;
+    attemptedFetchIdRef.current = id;
+    setLoading(true);
+    api.orders
+      .get(id)
+      .then((o) => {
+        if (o && o.id) setFetchedOrder(o);
+      })
+      .catch(() => {
+        // Order not found or inaccessible; do not loop syncFromBackend
+      })
+      .finally(() => setLoading(false));
+  }, [id, orders]);
 
   const order = fetchedOrder || orders.find((o) => o.id === id);
   const currentBuyer = buyers.find(
@@ -463,6 +542,170 @@ export default function OrderTrackingPage() {
                 </div>
               )}
             </dl>
+
+            {verifyingPaystack && (
+              <div className="p-3 rounded bg-sage/50 border border-forest/30 flex items-center gap-2 text-[12.5px] text-forest font-medium">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Verifying your Paystack MoMo / Card payment...</span>
+              </div>
+            )}
+
+            {order.paymentStatus !== 'Paid in Full' &&
+              order.statusLabel !== 'Cancelled' &&
+              typeof order.balanceAmount === 'number' &&
+              order.balanceAmount > 0 &&
+              paystackConfig?.configured &&
+              paystackConfig.enabledCurrencies.includes(orderCurrency) && (
+                <div className="pt-3 border-t border-hairline space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+                      <Smartphone className="w-4 h-4 text-forest" />
+                      <span>Pay Online via Paystack</span>
+                    </div>
+                    {paystackConfig.mode === 'test' && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-gold-soft text-[#7A5908] border border-gold/40">
+                        Test Mode
+                      </span>
+                    )}
+                  </div>
+
+                  {!profile.isIndividual && (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-1.5 text-[12px]">
+                        <button
+                          type="button"
+                          onClick={() => setPayMode('full')}
+                          className={`py-1.5 px-2.5 rounded border font-medium transition-colors cursor-pointer ${
+                            payMode === 'full'
+                              ? 'border-forest bg-sage/50 text-forest'
+                              : 'border-hairline text-ink-secondary hover:bg-offwhite'
+                          }`}
+                        >
+                          Full Balance
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPayMode('deposit')}
+                          className={`py-1.5 px-2.5 rounded border font-medium transition-colors cursor-pointer ${
+                            payMode === 'deposit'
+                              ? 'border-forest bg-sage/50 text-forest'
+                              : 'border-hairline text-ink-secondary hover:bg-offwhite'
+                          }`}
+                        >
+                          Custom Deposit
+                        </button>
+                      </div>
+                      {payMode === 'deposit' && (
+                        <div>
+                          <label className="block text-[11px] font-medium text-ink-secondary mb-1">
+                            Deposit Amount ({orderCurrency}) — Max {formatMoney(order.balanceAmount, orderCurrency)}
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max={order.balanceAmount}
+                            step="0.01"
+                            value={depositAmountInput}
+                            onChange={(e) => setDepositAmountInput(e.target.value)}
+                            placeholder={String(Math.round(order.balanceAmount * 50) / 100)}
+                            className="input-field text-[13px] tabular-nums"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={initiatingPaystack}
+                    onClick={async () => {
+                      let overrideAmt: number | undefined;
+                      if (!profile.isIndividual && payMode === 'deposit') {
+                        const parsed = parseFloat(depositAmountInput);
+                        if (!Number.isFinite(parsed) || parsed <= 0 || parsed > (order.balanceAmount || 0)) {
+                          showToast(
+                            `Enter a deposit between 1 and ${formatMoney(order.balanceAmount, orderCurrency)}.`,
+                            'error'
+                          );
+                          return;
+                        }
+                        overrideAmt = parsed;
+                      }
+                      setInitiatingPaystack(true);
+                      try {
+                        const init = await api.payments.initializePaystack(order.id, overrideAmt);
+                        window.location.assign(init.authorizationUrl);
+                      } catch (err: unknown) {
+                        showToast(
+                          err instanceof Error ? err.message : 'Unable to start Paystack checkout.',
+                          'error'
+                        );
+                        setInitiatingPaystack(false);
+                      }
+                    }}
+                    className="w-full bg-forest hover:bg-forest-dark text-white text-[13px] font-medium py-2.5 px-4 rounded transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-xs"
+                  >
+                    {initiatingPaystack ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Connecting to Paystack...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>
+                          Pay{' '}
+                          {!profile.isIndividual && payMode === 'deposit' && parseFloat(depositAmountInput) > 0
+                            ? formatMoney(parseFloat(depositAmountInput), orderCurrency)
+                            : formatMoney(order.balanceAmount, orderCurrency)}{' '}
+                          via MoMo / Card
+                        </span>
+                      </>
+                    )}
+                  </button>
+                  <p className="text-[11px] text-ink-secondary">
+                    Secured by Paystack · Supports MTN MoMo, Telecel Cash, AirtelTigo Money &amp; Visa/Mastercard.
+                  </p>
+                </div>
+              )}
+
+            {transactions.length > 0 && (
+              <div className="pt-3 border-t border-hairline space-y-2">
+                <p className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  Online Payment Attempts
+                </p>
+                <div className="space-y-1.5">
+                  {transactions.slice(0, 5).map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="p-2.5 rounded bg-offwhite border border-hairline text-[12px] flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-ink tabular-nums truncate">
+                          {formatMoney(tx.amountMajor, tx.currency)}{' '}
+                          {tx.channelDetail ? `· ${tx.channelDetail}` : ''}
+                        </p>
+                        <p className="text-[11px] font-mono text-ink-secondary truncate">
+                          {tx.reference}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {tx.status === 'success' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-forest bg-sage px-2 py-0.5 rounded">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Paid
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-ink-secondary bg-white border border-hairline px-2 py-0.5 rounded capitalize">
+                            {tx.status}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {order.paymentStatus !== 'Paid in Full' && (
               <div className="pt-2 border-t border-hairline">

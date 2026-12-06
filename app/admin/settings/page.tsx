@@ -29,8 +29,6 @@ import {
   ShieldCheck,
   Mail,
   Send,
-  Copy,
-  Check,
   RotateCw,
 } from 'lucide-react';
 import { MarketType, DeliveryMethod, User, AdminInvitation } from '@/types';
@@ -39,6 +37,8 @@ export default function AdminSettingsPage() {
   const {
     user,
     deliveryMethods,
+    siteContent,
+    updateSiteSection,
     saveDeliveryMethod,
     toggleDeliveryMethodActive,
     deleteDeliveryMethod,
@@ -47,11 +47,23 @@ export default function AdminSettingsPage() {
   const { showToast } = useToast();
   const [syncing, setSyncing] = useState(false);
 
-  // Corporate Profile State
+  // Corporate Profile State (synced with CMS contact_info section)
+  const existingContact = siteContent?.contact_info?.content_data || {};
   const [company, setCompany] = useState('NYULI Foods');
-  const [email, setEmail] = useState('sales@nyulifoods.com');
-  const [phone, setPhone] = useState('+233 24 450 2917');
-  const [location, setLocation] = useState('Plot 54, Aburaso — Gyabeng Street, Kumasi, Ghana');
+  const [email, setEmail] = useState(existingContact.email || 'sales@nyulifoods.com');
+  const [phone, setPhone] = useState(existingContact.phone || '+233 24 450 2917');
+  const [location, setLocation] = useState(
+    existingContact.processingPlantAddress || 'Plot 54, Aburaso — Gyabeng Street, Kumasi, Ghana'
+  );
+  const [savingIdentity, setSavingIdentity] = useState(false);
+
+  useEffect(() => {
+    const ci = siteContent?.contact_info?.content_data;
+    if (!ci) return;
+    if (ci.email) setEmail(ci.email);
+    if (ci.phone) setPhone(ci.phone);
+    if (ci.processingPlantAddress) setLocation(ci.processingPlantAddress);
+  }, [siteContent?.contact_info?.updated_at]);
 
   // Delivery Methods Tab & Modal State
   const [activeMarketTab, setActiveMarketTab] = useState<MarketType>('domestic');
@@ -75,8 +87,6 @@ export default function AdminSettingsPage() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [sendingInvite, setSendingInvite] = useState(false);
   const [inviteForm, setInviteForm] = useState({ name: '', email: '', roleTitle: '' });
-  const [devInviteBanner, setDevInviteBanner] = useState<{ email: string; url: string } | null>(null);
-  const [copiedDevUrl, setCopiedDevUrl] = useState(false);
   const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
   const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
   const [togglingAdminId, setTogglingAdminId] = useState<string | null>(null);
@@ -106,15 +116,41 @@ export default function AdminSettingsPage() {
     loadAdminUsers();
   }, []);
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    showToast('Corporate trade desk profile updated.');
+    if (savingIdentity) return;
+    setSavingIdentity(true);
+    try {
+      const currentContact = siteContent?.contact_info?.content_data || {};
+      await updateSiteSection('contact_info', {
+        title: siteContent?.contact_info?.title || 'Head Office & Contact',
+        subtitle: siteContent?.contact_info?.subtitle || 'Connect with NYULI Operations',
+        is_published: true,
+        content_data: {
+          ...currentContact,
+          companyName: company.trim(),
+          email: email.trim(),
+          supportEmail: email.trim(),
+          phone: phone.trim(),
+          phoneWhatsApp: phone.trim(),
+          processingPlantAddress: location.trim(),
+        },
+      });
+      showToast('Corporate trade desk profile saved to live CMS.');
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to save corporate profile.',
+        'error'
+      );
+    } finally {
+      setSavingIdentity(false);
+    }
   };
 
   const handleSyncData = async () => {
     setSyncing(true);
     try {
-      await Promise.all([syncFromBackend(), loadAdminUsers()]);
+      await Promise.all([syncFromBackend(true), loadAdminUsers()]);
       showToast('Live platform state, delivery corridors & admin staff synchronized.');
     } catch {
       showToast('Could not reach backend API.', 'error');
@@ -144,13 +180,7 @@ export default function AdminSettingsPage() {
       ]);
 
       if (created.emailSent) {
-        setDevInviteBanner(null);
         showToast(`Invitation email sent to ${created.name} (${created.email}).`);
-      } else if (created.devInviteUrl) {
-        setDevInviteBanner({ email: created.email, url: created.devInviteUrl });
-        showToast(
-          `Invitation created for ${created.email}. Resend key not configured locally — copy the dev onboarding link below.`
-        );
       } else {
         showToast(
           created.emailError ||
@@ -174,11 +204,7 @@ export default function AdminSettingsPage() {
       const updated = await api.adminUsers.resendInvitation(inv.id);
       setInvitations((prev) => prev.map((item) => (item.id === inv.id ? updated : item)));
       if (updated.emailSent) {
-        setDevInviteBanner(null);
         showToast(`Fresh invitation email resent to ${updated.email}.`);
-      } else if (updated.devInviteUrl) {
-        setDevInviteBanner({ email: updated.email, url: updated.devInviteUrl });
-        showToast(`Invitation refreshed for ${updated.email}. Copy the dev onboarding link below.`);
       } else {
         showToast(updated.emailError || 'Invitation updated, but email delivery failed.', 'error');
       }
@@ -202,18 +228,6 @@ export default function AdminSettingsPage() {
       showToast(err?.message || 'Failed to revoke invitation.', 'error');
     } finally {
       setRevokingInviteId(null);
-    }
-  };
-
-  const handleCopyDevInvite = async () => {
-    if (!devInviteBanner?.url) return;
-    try {
-      await navigator.clipboard.writeText(devInviteBanner.url);
-      setCopiedDevUrl(true);
-      showToast('Onboarding link copied to clipboard.');
-      setTimeout(() => setCopiedDevUrl(false), 2000);
-    } catch {
-      showToast('Unable to copy automatically — please copy the link manually.', 'error');
     }
   };
 
@@ -394,7 +408,7 @@ export default function AdminSettingsPage() {
         </div>
 
         {/* Dual Market Tab Filter */}
-        <div className="grid grid-cols-2 gap-2 p-1 bg-surface-muted rounded-lg border border-border max-w-[420px]">
+        <div className="grid grid-cols-2 gap-2 p-1 bg-offwhite rounded-lg border border-hairline max-w-[420px]">
           <button
             type="button"
             onClick={() => setActiveMarketTab('domestic')}
@@ -624,44 +638,6 @@ export default function AdminSettingsPage() {
             <span>Invite Operations Admin</span>
           </button>
         </div>
-
-        {/* Local Dev Onboarding Link Banner (only appears in non-prod when Resend API key isn't set) */}
-        {devInviteBanner && (
-          <div className="mb-5 p-4 rounded border border-amber-300 bg-amber-50/90 text-[12.5px] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-amber-900 font-semibold">
-                <Mail className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Dev Onboarding Link Ready for {devInviteBanner.email}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDevInviteBanner(null)}
-                className="text-[11.5px] text-amber-800 hover:underline cursor-pointer"
-              >
-                Dismiss
-              </button>
-            </div>
-            <p className="text-amber-900/80 text-[12px]">
-              <code className="bg-amber-100/80 px-1 py-0.5 rounded">RESEND_API_KEY</code> is not set in local dev, so no live email was sent. Copy or open this link to test the onboarding page:
-            </p>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                value={devInviteBanner.url}
-                className="input-field bg-white text-[12px] font-mono flex-1 py-1.5"
-              />
-              <button
-                type="button"
-                onClick={handleCopyDevInvite}
-                className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[12px] font-medium px-3 py-1.5 rounded transition-colors cursor-pointer shrink-0"
-              >
-                {copiedDevUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedDevUrl ? 'Copied' : 'Copy Link'}</span>
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Active Admin Team Members List */}
         {loadingAdmins ? (

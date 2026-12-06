@@ -159,6 +159,42 @@ export default function CheckoutPage() {
   const [notes, setNotes] = useState('');
   const [poFile, setPoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
+  const [paystackConfig, setPaystackConfig] = useState<{
+    configured: boolean;
+    mode: string;
+    enabledCurrencies: string[];
+  } | null>(null);
+
+  useEffect(() => {
+    api.payments
+      .getPaystackConfig()
+      .then((cfg) => setPaystackConfig(cfg))
+      .catch(() => {
+        // Non-blocking fallback
+      });
+  }, []);
+
+  // Hydrate buyer profile defaults once buyers array resolves from BackendSync on page reload
+  const hydratedBuyerIdRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!currentBuyer || hydratedBuyerIdRef.current === currentBuyer.id) return;
+    hydratedBuyerIdRef.current = currentBuyer.id;
+    setCompany((prev) =>
+      prev || (caps.isIndividual ? currentBuyer.contact || user.name || '' : currentBuyer.company || user.company || '')
+    );
+    setContactName((prev) => prev || currentBuyer.contact || user.name || '');
+    setPhone((prev) => prev || currentBuyer.phone || '');
+    setRegion((prev) => prev || currentBuyer.region || '');
+    setCity((prev) => prev || currentBuyer.city || '');
+    setDigitalAddress((prev) => prev || currentBuyer.digitalAddress || '');
+    if (currentBuyer.country && currentBuyer.country.toLowerCase() !== 'ghana') {
+      setCountry((prev) => prev || currentBuyer.country);
+    }
+    if (currentBuyer.port && !caps.isDomestic) {
+      setPort((prev) => (prev === PORTS_OF_DESTINATION[0] ? currentBuyer.port : prev || currentBuyer.port));
+    }
+    setIntlCity((prev) => prev || currentBuyer.city || (!caps.isDomestic ? currentBuyer.port || '' : ''));
+  }, [currentBuyer, caps.isIndividual, caps.isDomestic, user.name, user.company]);
 
   // Derived safe selections matching the buyer's current tier
   const effectiveDelivery =
@@ -188,8 +224,8 @@ export default function CheckoutPage() {
   const exceedsVolumeCap =
     caps.maxCartonQty !== null && totalCartons > caps.maxCartonQty;
   const cartPricing = useMemo(
-    () => calculateCartPricing(cart, products, caps.currency),
-    [cart, products, caps.currency]
+    () => calculateCartPricing(cart, products, caps.currency, caps.canAccessWholesalePricing),
+    [cart, products, caps.currency, caps.canAccessWholesalePricing]
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -200,7 +236,9 @@ export default function CheckoutPage() {
     }
     if (exceedsVolumeCap) {
       showToast(
-        `International Individual orders are limited to ${caps.maxCartonQty} cartons. Reduce quantity or apply to upgrade to a Verified International Company Account.`,
+        caps.isDomestic
+          ? `Ghana Individual orders are limited to ${caps.maxCartonQty} cartons. Reduce quantity or upgrade instantly to a Ghana Wholesale Company Account for bulk orders and wholesale rates.`
+          : `International Individual orders are limited to ${caps.maxCartonQty} cartons. Reduce quantity or apply to upgrade to a Verified International Company Account.`,
         'error'
       );
       return;
@@ -235,6 +273,8 @@ export default function CheckoutPage() {
         buyerId: activeBuyerId,
         buyerCompany: activeCompany,
         contactName: activeContact,
+        contactPhone: phone.trim() || currentBuyer?.phone || undefined,
+        shippingAddress: address.trim() || undefined,
         destination: destinationStr,
         country: destinationCountry,
         incoterm: effectiveDelivery,
@@ -270,6 +310,36 @@ export default function CheckoutPage() {
             'Order submitted, but the PO attachment could not be uploaded. You can email it to sales@nyulifoods.com.',
             'error'
           );
+        }
+      }
+
+      // If a Ghana buyer selected Mobile Money on a priced GHS order and Paystack is configured,
+      // redirect immediately to Paystack Hosted Checkout (with safe fallback to order page)
+      const shouldRedirectPaystack =
+        caps.isDomestic &&
+        chosenPaymentMethod.includes('Mobile Money') &&
+        Boolean(paystackConfig?.configured) &&
+        Boolean(paystackConfig?.enabledCurrencies.includes('GHS')) &&
+        typeof order.balanceAmount === 'number' &&
+        order.balanceAmount > 0;
+
+      if (shouldRedirectPaystack) {
+        try {
+          const init = await api.payments.initializePaystack(order.id);
+          showToast(`Order ${order.id} created — redirecting to Paystack MoMo Checkout...`);
+          window.location.assign(init.authorizationUrl);
+          return;
+        } catch (psErr: unknown) {
+          const msg =
+            psErr instanceof Error
+              ? psErr.message
+              : 'Paystack checkout could not start right now.';
+          showToast(
+            `Order ${order.id} was saved, but Paystack redirect failed (${msg}). You can retry payment from your order page.`,
+            'error'
+          );
+          router.push(`/portal/orders/${order.id}`);
+          return;
         }
       }
 
@@ -356,7 +426,7 @@ export default function CheckoutPage() {
           )}
         </div>
 
-        {/* Small-Lot Cap Alert for International Individuals */}
+        {/* Personal Carton Cap Alert for Individual Accounts (Ghana & International) */}
         {exceedsVolumeCap && (
           <div
             role="alert"
@@ -366,10 +436,14 @@ export default function CheckoutPage() {
               <AlertCircle className="w-4 h-4 text-[#7A5908] shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold text-ink">
-                  Order exceeds the {caps.maxCartonQty}-carton personal air-parcel limit ({totalCartons} cartons in cart)
+                  {caps.isDomestic
+                    ? `Order exceeds the ${caps.maxCartonQty}-carton Ghana Individual limit (${totalCartons} cartons in cart)`
+                    : `Order exceeds the ${caps.maxCartonQty}-carton personal air-parcel limit (${totalCartons} cartons in cart)`}
                 </p>
                 <p className="text-[12.5px] text-ink-secondary mt-0.5">
-                  Reduce your cart to {caps.maxCartonQty} cartons or fewer for personal air delivery, or apply to upgrade to a Verified International Company Account for bulk &amp; sea container volumes.
+                  {caps.isDomestic
+                    ? `Reduce your cart to ${caps.maxCartonQty} cartons or fewer for personal delivery, or upgrade instantly to a Ghana Wholesale Company Account to unlock bulk volumes and wholesale rates.`
+                    : `Reduce your cart to ${caps.maxCartonQty} cartons or fewer for personal air delivery, or apply to upgrade to a Verified International Company Account for bulk & sea container volumes.`}
                 </p>
               </div>
             </div>
@@ -377,7 +451,22 @@ export default function CheckoutPage() {
               href="/portal/settings#upgrade"
               className="shrink-0 px-3.5 py-2 rounded bg-forest hover:bg-forest-dark text-white text-[12px] font-medium transition-colors text-center"
             >
-              Apply for Company Upgrade
+              {caps.isDomestic ? 'Upgrade to Wholesale Company' : 'Apply for Company Upgrade'}
+            </Link>
+          </div>
+        )}
+
+        {/* Wholesale Rates Upgrade Prompt for Individual Accounts */}
+        {caps.isIndividual && !exceedsVolumeCap && (
+          <div className="rounded border border-hairline bg-sage/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12.5px]">
+            <p className="text-ink-secondary">
+              <strong className="text-ink">Standard Retail Pricing Applied:</strong> Wholesale bulk discounts and orders above {caps.maxCartonQty} cartons are reserved for Company accounts.
+            </p>
+            <Link
+              href="/portal/settings#upgrade"
+              className="shrink-0 font-semibold text-forest hover:underline"
+            >
+              Upgrade to Company for Wholesale Rates &rarr;
             </Link>
           </div>
         )}
@@ -851,7 +940,7 @@ export default function CheckoutPage() {
                       className="mt-1 accent-forest"
                     />
                     <div className="flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         {method.includes('Mobile Money') && (
                           <Smartphone className="w-4 h-4 text-forest" />
                         )}
@@ -862,10 +951,17 @@ export default function CheckoutPage() {
                           <FileText className="w-4 h-4 text-forest" />
                         )}
                         <p className="text-[13.5px] font-semibold text-ink">{method}</p>
+                        {method.includes('Mobile Money') && paystackConfig?.configured && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-forest/10 text-forest">
+                            Paystack Instant{paystackConfig.mode === 'test' ? ' · Test Mode' : ''}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[12px] text-ink-secondary mt-0.5">
                         {method.includes('Mobile Money')
-                          ? 'Upfront payment settlement via MTN MoMo or Telecel Cash upon order confirmation.'
+                          ? paystackConfig?.configured
+                            ? 'Pay securely via MTN MoMo, Telecel Cash, AirtelTigo Money, or Card via Paystack Hosted Checkout right after submitting.'
+                            : 'Upfront payment settlement via MTN MoMo or Telecel Cash upon order confirmation.'
                           : method.includes('Bank')
                           ? 'Direct transfer via GhIPSS Instant Pay / bank transfer in GHS.'
                           : 'Official VAT commercial Proforma Invoice & Purchase Order billing for registered businesses.'}

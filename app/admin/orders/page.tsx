@@ -454,6 +454,8 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
             const count =
               t.key === 'ALL'
                 ? orders.length
+                : t.key === 'In Transit'
+                ? orders.filter((o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched').length
                 : orders.filter((o) => o.statusLabel === t.key).length;
             const active = activeTab === t.key;
             return (
@@ -513,6 +515,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
             >
               <option value="ALL">All Payment Status</option>
               <option value="Unpaid">Unpaid</option>
+              <option value="Proof Submitted">Proof Submitted</option>
               <option value="Deposit Paid">Deposit Paid</option>
               <option value="Paid in Full">Paid in Full</option>
             </select>

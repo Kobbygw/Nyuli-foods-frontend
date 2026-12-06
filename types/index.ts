@@ -69,6 +69,15 @@ export interface OrderMessage {
   createdAt: string;
 }
 
+export interface TelemetryHistoryEntry {
+  timestamp: string;
+  reefer_temp: string;
+  status: string;
+  route: string;
+  vessel: string;
+  carrier: string;
+}
+
 export interface TelemetryRecord {
   id: string;
   order_id?: string | null;
@@ -81,6 +90,7 @@ export interface TelemetryRecord {
   status: string;
   status_color: string;
   timestamp: string;
+  history?: TelemetryHistoryEntry[];
 }
 
 export type OrderStatusLabel =
@@ -89,7 +99,8 @@ export type OrderStatusLabel =
   | 'Processing'
   | 'Dispatched'
   | 'In Transit'
-  | 'Delivered';
+  | 'Delivered'
+  | 'Cancelled';
 
 export interface Order {
   id: string;
@@ -97,6 +108,8 @@ export interface Order {
   buyerCompany: string;
   buyerAccountType?: AccountType;
   contactName: string;
+  contactPhone?: string;
+  shippingAddress?: string;
   product: string;
   quantity: string;
   orderDate: string;
@@ -214,6 +227,7 @@ export interface ExportDocument {
   size?: string;
   storagePath?: string;
   hasFile?: boolean;
+  uploadedByRole?: UserRole;
   issuer?: string;
   status?: 'Official & Sealed' | 'Customs Cleared' | 'Verified' | 'Proforma' | 'Draft';
   certificateNo?: string;
@@ -275,15 +289,6 @@ export interface Inquiry {
   created_at?: string;
 }
 
-export interface CMSState {
-  activeSection: string;
-  heroHeading: string;
-  heroDesc: string;
-  heroCta: string;
-  sustainabilityUpdates: SustainabilityUpdate[];
-  certifications: Certification[];
-}
-
 export const emptyUser: User = {
   id: '',
   role: 'buyer',
@@ -291,16 +296,6 @@ export const emptyUser: User = {
   email: '',
   company: '',
   initials: '',
-};
-
-export const defaultCMSState: CMSState = {
-  activeSection: 'homepage',
-  heroHeading: 'Ghanaian Produce for Local and Global Markets.',
-  heroDesc:
-    'Processed and cold-chained at origin in Ghana. Delivering premium produce to domestic businesses and international importers.',
-  heroCta: 'Request an Export Quotation',
-  sustainabilityUpdates: [],
-  certifications: [],
 };
 
 export interface DeliveryMethod {
@@ -417,7 +412,6 @@ export interface AdminInvitation {
   createdAt: string;
   emailSent?: boolean | null;
   emailError?: string | null;
-  devInviteUrl?: string | null;
 }
 
 export interface InvitationVerifyInfo {
@@ -427,4 +421,48 @@ export interface InvitationVerifyInfo {
   roleTitle: string;
   invitedByName: string;
   expiresAt: string;
+}
+
+export interface PaystackConfig {
+  configured: boolean;
+  mode: 'test' | 'live' | 'unconfigured';
+  enabledCurrencies: string[];
+  channels: string[];
+}
+
+export interface PaystackInitResult {
+  authorizationUrl: string;
+  accessCode: string;
+  reference: string;
+  amount: number;
+  currency: CurrencyType;
+  mode: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  orderId: string;
+  buyerId: string;
+  provider: string;
+  reference: string;
+  providerTransactionId?: string | null;
+  currency: CurrencyType;
+  amountMinor: number;
+  amountMajor: number;
+  channel: string;
+  channelDetail: string;
+  status: 'initialized' | 'success' | 'failed' | 'abandoned' | string;
+  gatewayResponse: string;
+  customerEmail: string;
+  mode: 'test' | 'live' | string;
+  paidAt?: string | null;
+  createdAt: string;
+}
+
+export interface PaystackVerifyResult {
+  verified: boolean;
+  status: string;
+  alreadySettled: boolean;
+  transaction: PaymentTransaction;
+  order: Order;
 }

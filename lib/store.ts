@@ -4,9 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   Buyer,
-  BuyerStatus,
   CartItem,
-  CMSState,
   ExportDocument,
   LogisticsDetails,
   MilestoneIndex,
@@ -14,35 +12,45 @@ import {
   Order,
   PaymentStatus,
   Product,
-  ProductAvailability,
   User,
   UserRole,
   MarketType,
   CurrencyType,
   DeliveryMethod,
   emptyUser,
-  defaultCMSState,
 } from '@/types';
 import { SHIPMENT_MILESTONES } from './constants';
 import { resolveOrderFulfillment } from './buyer-capabilities';
 import { api } from './api';
-import { resolveImageUrl } from './transformers';
+
+// Module-level deduplication & cooldown for syncFromBackend() to prevent mount request storms
+let _activeSyncPromise: Promise<void> | null = null;
+let _lastSyncAt = 0;
+let _lastSyncToken = '';
+const SYNC_COOLDOWN_MS = 3000;
+
+function _getCurrentToken(): string {
+  if (typeof window === 'undefined') return '';
+  return (
+    localStorage.getItem('nyuli_access_token') ||
+    document.cookie
+      .split('; ')
+      .find((row) => row.startsWith('nyuli_access_token='))
+      ?.split('=')[1] ||
+    ''
+  );
+}
 
 interface PlatformStore {
   // User & Role Context
   user: User;
   setUser: (user: User) => void;
-  loginAs: (role: UserRole) => void;
   logout: () => void;
 
   // Sidebar UI State
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebarCollapsed: () => void;
-
-  // Buyer Preview Controls
-  buyerDashboardEmptyPreview: boolean;
-  toggleBuyerDashboardEmptyPreview: () => void;
 
   // Cart
   cart: CartItem[];
@@ -54,15 +62,11 @@ interface PlatformStore {
 
   // Products
   products: Product[];
-  saveProduct: (productData: Partial<Product> & { id?: string }) => void;
+  saveProduct: (productData: Partial<Product> & { id?: string }) => Promise<Product>;
   deleteProduct: (productId: string) => Promise<void>;
-  toggleProductPublish: (productId: string, field: 'publishedBuyer' | 'publishedPublic') => void;
 
   // Buyers
   buyers: Buyer[];
-  registerBuyer: (data: Omit<Buyer, 'id' | 'status' | 'registeredDate' | 'internalNotes'>) => string;
-  setBuyerStatus: (buyerId: string, status: BuyerStatus) => void;
-  saveBuyerInternalNote: (buyerId: string, note: string) => void;
   updateBuyerProfile: (buyerId: string, data: Partial<Buyer>) => Promise<Buyer>;
   deleteBuyer: (buyerId: string) => Promise<void>;
 
@@ -72,6 +76,8 @@ interface PlatformStore {
     buyerId: string;
     buyerCompany: string;
     contactName: string;
+    contactPhone?: string;
+    shippingAddress?: string;
     destination?: string;
     country?: string;
     incoterm?: string;
@@ -96,11 +102,16 @@ interface PlatformStore {
     orderId: string,
     payment: { status: PaymentStatus; ref?: string; date?: string; paidAmount?: number }
   ) => Promise<Order>;
+  updateOrderQuote: (
+    orderId: string,
+    quote: { totalAmount: number; note?: string; notifyBuyer?: boolean }
+  ) => Promise<Order>;
+  cancelOrder: (orderId: string, reason?: string) => Promise<Order>;
 
   // Documents Vault
   documents: ExportDocument[];
   uploadDocument: (doc: Omit<ExportDocument, 'id' | 'date'>) => Promise<ExportDocument>;
-  removeDocument: (id: string) => void;
+  removeDocument: (id: string) => Promise<void>;
 
   // Notifications
   notifications: Notification[];
@@ -109,12 +120,6 @@ interface PlatformStore {
 
   // Activity Log
   adminActivity: Array<{ text: string; time: string }>;
-
-  // CMS
-  cms: CMSState;
-  updateCMSHomepage: (heroHeading: string, heroDesc: string, heroCta: string) => void;
-  toggleSustainabilityStatus: (id: string) => void;
-  toggleCertificationPublished: (id: string) => void;
 
   // Logistics & Delivery Methods (Domestic & International)
   deliveryMethods: DeliveryMethod[];
@@ -135,11 +140,8 @@ interface PlatformStore {
   ) => Promise<any>;
   resetSiteSection: (key: string) => Promise<any>;
 
-  // Reset to seed data
-  resetPlatformState: () => void;
-
-  // Live Backend Synchronization
-  syncFromBackend: () => Promise<void>;
+  // Live Backend Synchronization (deduplicated)
+  syncFromBackend: (force?: boolean) => Promise<void>;
 }
 
 export const usePlatformStore = create<PlatformStore>()(
@@ -148,10 +150,9 @@ export const usePlatformStore = create<PlatformStore>()(
       // Current User
       user: emptyUser,
       setUser: (user) => set({ user }),
-      loginAs: () => {
-        // Disabled: live authentication required via FastAPI backend
-      },
-      logout: () =>
+      logout: () => {
+        _lastSyncAt = 0;
+        _lastSyncToken = '';
         set({
           user: emptyUser,
           cart: [],
@@ -160,17 +161,13 @@ export const usePlatformStore = create<PlatformStore>()(
           documents: [],
           notifications: [],
           adminActivity: [],
-        }),
+        });
+      },
 
       // Sidebar UI State
       sidebarCollapsed: false,
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
-
-      // Buyer Preview Mode
-      buyerDashboardEmptyPreview: false,
-      toggleBuyerDashboardEmptyPreview: () =>
-        set((state) => ({ buyerDashboardEmptyPreview: !state.buyerDashboardEmptyPreview })),
 
       // Cart
       cart: [],
@@ -238,179 +235,51 @@ export const usePlatformStore = create<PlatformStore>()(
         })),
       clearCart: () => set({ cart: [] }),
 
-      // Products
+      // Products (backend-authoritative; throws on API failure)
       products: [],
-      saveProduct: (productData) => {
+      saveProduct: async (productData) => {
         if (productData.id && !productData.id.startsWith('prod-temp-')) {
+          const updated = await api.products.update(productData.id, productData);
           set((state) => ({
-            products: state.products.map((p) =>
-              p.id === productData.id ? ({ ...p, ...productData } as Product) : p
-            ),
+            products: state.products.map((p) => (p.id === updated.id ? updated : p)),
           }));
-
-          api.products.update(productData.id, productData).catch((err) => {
-            console.warn('Backend product update failed (using local store):', err);
-          });
-          return;
+          return updated;
         }
 
-        const tempId = 'prod-' + Date.now();
-        const newProduct: Product = {
-          id: tempId,
-          name: productData.name || 'Untitled Produce',
-          category: productData.category || 'Frozen Produce',
-          shortDesc: productData.shortDesc || '',
-          fullDesc: productData.fullDesc || '',
-          image: resolveImageUrl(productData.image) || productData.image || '',
-          gallery: (productData.gallery || [productData.image || '']).map(resolveImageUrl),
-          packaging: productData.packaging || 'Export Cartons',
-          packagingType: productData.packagingType || 'Bulk Cartons',
-          processingType: productData.processingType || 'Peeled & Cut',
-          moq: productData.moq || 'Confirmed per Order',
-          storage: productData.storage || 'Frozen storage.',
-          shelfLife: productData.shelfLife || 'Confirmed per specification.',
-          availability: productData.availability || 'In Stock',
-          priceMode: productData.priceMode || 'Request a Quote',
-          pricingUnit: productData.pricingUnit || 'kg',
-          weightPerCarton: productData.weightPerCarton ?? 10,
-          priceGhs: productData.priceGhs ?? null,
-          priceUsd: productData.priceUsd ?? null,
-          wholesaleMinCartons: productData.wholesaleMinCartons ?? null,
-          wholesalePriceGhs: productData.wholesalePriceGhs ?? null,
-          wholesalePriceUsd: productData.wholesalePriceUsd ?? null,
-          showPricePublic: productData.showPricePublic ?? false,
-          hsCode: productData.hsCode || '',
-          publishedBuyer: productData.publishedBuyer ?? true,
-          publishedPublic: productData.publishedPublic ?? true,
-        };
-
-        set((state) => ({ products: [newProduct, ...state.products] }));
-
-        api.products
-          .create(newProduct)
-          .then((created) => {
-            if (created && created.id) {
-              set((state) => ({
-                products: state.products.map((p) => (p.id === tempId ? created : p)),
-              }));
-            }
-          })
-          .catch((err) => {
-            console.warn('Backend product creation failed (using local store):', err);
-          });
+        const created = await api.products.create(productData);
+        set((state) => ({
+          products: [created, ...state.products.filter((p) => p.id !== created.id)],
+        }));
+        return created;
       },
       deleteProduct: async (productId) => {
-        set((state) => ({
-          products: state.products.filter((p) => p.id !== productId),
-        }));
+        const prev = get().products;
+        set({ products: prev.filter((p) => p.id !== productId) });
         try {
           await api.products.delete(productId);
         } catch (err) {
-          console.warn('Backend product deletion note (removed from local store):', err);
+          set({ products: prev });
+          throw err;
         }
       },
-      toggleProductPublish: (productId, field) =>
-        set((state) => ({
-          products: state.products.map((p) =>
-            p.id === productId ? { ...p, [field]: !p[field] } : p
-          ),
-        })),
 
-      // Buyers
+      // Buyers (backend-authoritative; throws on API failure)
       buyers: [],
-      registerBuyer: (data) => {
-        const id = 'buy-' + (get().buyers.length + 1);
-        const newBuyer: Buyer = {
-          ...data,
-          id,
-          status: 'Pending Admin Approval',
-          registeredDate: new Date().toISOString().split('T')[0],
-          internalNotes: 'Registered via web onboarding form.',
-        };
-        set((state) => ({
-          buyers: [newBuyer, ...state.buyers],
-          notifications: [
-            {
-              id: 'n-' + Date.now(),
-              role: 'admin',
-              title: 'New Buyer Application',
-              desc: `${newBuyer.company} (${newBuyer.country}) applied for portal access.`,
-              time: 'Just now',
-              read: false,
-              route: `/admin/buyers/${id}`,
-            },
-            ...state.notifications,
-          ],
-          adminActivity: [
-            {
-              text: `New buyer registration received from ${newBuyer.company}`,
-              time: 'Just now',
-            },
-            ...state.adminActivity,
-          ],
-        }));
-        return id;
-      },
-      setBuyerStatus: (buyerId, status) => {
-        const buyer = get().buyers.find((b) => b.id === buyerId);
-        set((state) => ({
-          buyers: state.buyers.map((b) => (b.id === buyerId ? { ...b, status } : b)),
-          adminActivity: buyer
-            ? [
-                {
-                  text: `Buyer ${buyer.company} status changed to ${status}`,
-                  time: 'Just now',
-                },
-                ...state.adminActivity,
-              ]
-            : state.adminActivity,
-        }));
-
-        api.buyers.updateStatus(buyerId, status, buyer?.internalNotes).catch((err) => {
-          console.warn('Backend buyer status update failed (using local store):', err);
-        });
-      },
-      saveBuyerInternalNote: (buyerId, note) => {
-        const buyer = get().buyers.find((b) => b.id === buyerId);
-        set((state) => ({
-          buyers: state.buyers.map((b) =>
-            b.id === buyerId ? { ...b, internalNotes: note } : b
-          ),
-        }));
-
-        if (buyer) {
-          api.buyers.updateStatus(buyerId, buyer.status, note).catch((err) => {
-            console.warn('Backend buyer note update failed (using local store):', err);
-          });
-        }
-      },
       updateBuyerProfile: async (buyerId, data) => {
-        // Optimistic store update
+        const updated = await api.buyers.updateProfile(buyerId, data);
         set((state) => ({
-          buyers: state.buyers.map((b) => (b.id === buyerId ? { ...b, ...data } : b)),
+          buyers: state.buyers.map((b) => (b.id === buyerId ? updated : b)),
           user:
             state.user.buyerId === buyerId
               ? {
                   ...state.user,
-                  company: data.company ?? state.user.company,
-                  name: data.contact ?? state.user.name,
+                  company: updated.company || state.user.company,
+                  name: updated.contact || state.user.name,
                 }
               : state.user,
         }));
-
-        try {
-          const updated = await api.buyers.updateProfile(buyerId, data);
-          set((state) => ({
-            buyers: state.buyers.map((b) => (b.id === buyerId ? updated : b)),
-          }));
-          return updated;
-        } catch (err) {
-          console.warn('Backend buyer profile update failed (using local store):', err);
-          const current = get().buyers.find((b) => b.id === buyerId);
-          return current as Buyer;
-        }
+        return updated;
       },
-
       deleteBuyer: async (buyerId) => {
         await api.buyers.delete(buyerId);
         set((state) => {
@@ -432,7 +301,8 @@ export const usePlatformStore = create<PlatformStore>()(
       submitOrder: async ({
         buyerId,
         buyerCompany,
-        contactName,
+        contactPhone,
+        shippingAddress,
         destination,
         country,
         incoterm,
@@ -468,6 +338,8 @@ export const usePlatformStore = create<PlatformStore>()(
           country: country || (marketType === 'domestic' ? 'Ghana' : ''),
           incoterm: incoterm || deliveryMethod || '',
           shippingNotes,
+          contactPhone,
+          shippingAddress,
           marketType: marketType || 'international',
           currency: currency || (marketType === 'domestic' ? 'GHS' : 'USD'),
           region,
@@ -482,18 +354,6 @@ export const usePlatformStore = create<PlatformStore>()(
         set((state) => ({
           orders: [createdOrder, ...state.orders.filter((o) => o.id !== createdOrder.id)],
           cart: [],
-          notifications: [
-            {
-              id: 'n-' + Date.now(),
-              role: 'admin',
-              title: 'New Consignment Order',
-              desc: `${createdOrder.id} submitted by ${buyerCompany || createdOrder.buyerCompany} (${totalQty}).`,
-              time: 'Just now',
-              read: false,
-              route: `/admin/orders/${createdOrder.id}`,
-            },
-            ...state.notifications,
-          ],
           adminActivity: [
             {
               text: `Order ${createdOrder.id} submitted by ${buyerCompany || createdOrder.buyerCompany}`,
@@ -521,10 +381,8 @@ export const usePlatformStore = create<PlatformStore>()(
         } else if (clampedIndex >= lastIndex) {
           statusLabel = 'Delivered';
         } else if (lastIndex === 4) {
-          // 5-stage domestic / air parcel tracks: 1-2 Processing, 3 Dispatched, 4 Delivered
           statusLabel = clampedIndex <= 2 ? 'Processing' : 'Dispatched';
         } else {
-          // 6-stage ocean shipment track: 1-2 Processing, 3 Dispatched, 4 In Transit, 5 Delivered
           statusLabel =
             clampedIndex <= 2 ? 'Processing' : clampedIndex === 3 ? 'Dispatched' : 'In Transit';
         }
@@ -537,23 +395,8 @@ export const usePlatformStore = create<PlatformStore>()(
           notifyBuyer,
         });
 
-        const newNotifs = notifyBuyer
-          ? [
-              {
-                id: 'n-' + Date.now(),
-                role: 'buyer' as UserRole,
-                title: `Order ${orderId}: ${milestoneName}`,
-                desc: note,
-                time: 'Just now',
-                read: false,
-                route: `/portal/orders/${orderId}`,
-              },
-            ]
-          : [];
-
         set((state) => ({
           orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
-          notifications: [...newNotifs, ...state.notifications],
           adminActivity: [
             {
               text: `Order ${orderId} updated to ${milestoneName}`,
@@ -594,6 +437,36 @@ export const usePlatformStore = create<PlatformStore>()(
         return updatedOrder;
       },
 
+      updateOrderQuote: async (orderId, quote) => {
+        const updatedOrder = await api.orders.updateQuote(orderId, quote);
+        set((state) => ({
+          orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+          adminActivity: [
+            {
+              text: `Commercial quote issued for Order ${orderId} (${updatedOrder.orderTotal})`,
+              time: 'Just now',
+            },
+            ...state.adminActivity,
+          ],
+        }));
+        return updatedOrder;
+      },
+
+      cancelOrder: async (orderId, reason = '') => {
+        const updatedOrder = await api.orders.cancel(orderId, reason);
+        set((state) => ({
+          orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+          adminActivity: [
+            {
+              text: `Order ${orderId} cancelled`,
+              time: 'Just now',
+            },
+            ...state.adminActivity,
+          ],
+        }));
+        return updatedOrder;
+      },
+
       // Documents
       documents: [],
       uploadDocument: async (doc) => {
@@ -608,18 +481,6 @@ export const usePlatformStore = create<PlatformStore>()(
 
         set((state) => ({
           documents: [created, ...state.documents.filter((d) => d.id !== created.id)],
-          notifications: [
-            {
-              id: 'n-' + Date.now(),
-              role: 'buyer',
-              title: `${created.type} Uploaded`,
-              desc: `${created.name} is now available in your Document Vault.`,
-              time: 'Just now',
-              read: false,
-              route: `/portal/documents`,
-            },
-            ...state.notifications,
-          ],
           adminActivity: [
             {
               text: `${created.type} uploaded for Order ${created.orderId}`,
@@ -631,14 +492,15 @@ export const usePlatformStore = create<PlatformStore>()(
 
         return created;
       },
-      removeDocument: (id) => {
-        set((state) => ({
-          documents: state.documents.filter((d) => d.id !== id),
-        }));
-
-        api.documents.delete(id).catch((err) => {
-          console.warn('Backend document delete fallback to local store:', err);
-        });
+      removeDocument: async (id) => {
+        const prev = get().documents;
+        set({ documents: prev.filter((d) => d.id !== id) });
+        try {
+          await api.documents.delete(id);
+        } catch (err) {
+          set({ documents: prev });
+          throw err;
+        }
       },
 
       // Notifications (backed by PostgreSQL /api/v1/notifications)
@@ -649,7 +511,9 @@ export const usePlatformStore = create<PlatformStore>()(
             n.id === id ? { ...n, read: true } : n
           ),
         }));
-        api.notifications.markRead(id).catch(() => {});
+        if (id && !id.startsWith('n-')) {
+          api.notifications.markRead(id).catch(() => {});
+        }
       },
       markAllNotificationsRead: (role) => {
         set((state) => ({
@@ -662,37 +526,6 @@ export const usePlatformStore = create<PlatformStore>()(
 
       // Admin Activity
       adminActivity: [],
-
-      // CMS
-      cms: defaultCMSState,
-      updateCMSHomepage: (heroHeading, heroDesc, heroCta) =>
-        set((state) => ({
-          cms: { ...state.cms, heroHeading, heroDesc, heroCta },
-          adminActivity: [
-            { text: 'Homepage marketing copy updated', time: 'Just now' },
-            ...state.adminActivity,
-          ],
-        })),
-      toggleSustainabilityStatus: (id) =>
-        set((state) => ({
-          cms: {
-            ...state.cms,
-            sustainabilityUpdates: state.cms.sustainabilityUpdates.map((u) =>
-              u.id === id
-                ? { ...u, status: u.status === 'Published' ? 'Draft' : 'Published' }
-                : u
-            ),
-          },
-        })),
-      toggleCertificationPublished: (id) =>
-        set((state) => ({
-          cms: {
-            ...state.cms,
-            certifications: state.cms.certifications.map((c) =>
-              c.id === id ? { ...c, published: !c.published } : c
-            ),
-          },
-        })),
 
       // Logistics & Delivery Methods (Domestic & International)
       deliveryMethods: [],
@@ -713,42 +546,39 @@ export const usePlatformStore = create<PlatformStore>()(
         return created;
       },
       toggleDeliveryMethodActive: async (id) => {
-        const method = get().deliveryMethods.find((m) => m.id === id);
+        const prev = get().deliveryMethods;
+        const method = prev.find((m) => m.id === id);
         if (!method) return;
         const newActive = !method.isActive;
-        set((state) => ({
-          deliveryMethods: state.deliveryMethods.map((m) =>
+        set({
+          deliveryMethods: prev.map((m) =>
             m.id === id ? { ...m, isActive: newActive } : m
           ),
-        }));
-        await api.deliveryMethods.update(id, { isActive: newActive }).catch(console.warn);
+        });
+        try {
+          const updated = await api.deliveryMethods.update(id, { isActive: newActive });
+          set((state) => ({
+            deliveryMethods: state.deliveryMethods.map((m) => (m.id === id ? updated : m)),
+          }));
+        } catch (err) {
+          set({ deliveryMethods: prev });
+          throw err;
+        }
       },
       deleteDeliveryMethod: async (id) => {
-        set((state) => ({
-          deliveryMethods: state.deliveryMethods.filter((m) => m.id !== id),
-        }));
-        await api.deliveryMethods.delete(id).catch(console.warn);
+        const prev = get().deliveryMethods;
+        set({ deliveryMethods: prev.filter((m) => m.id !== id) });
+        try {
+          await api.deliveryMethods.delete(id);
+        } catch (err) {
+          set({ deliveryMethods: prev });
+          throw err;
+        }
       },
 
       // Landing Page CMS & Site Content
       siteContent: {},
       updateSiteSection: async (key, payload) => {
-        // Optimistic store update
-        set((state) => ({
-          siteContent: {
-            ...state.siteContent,
-            [key]: {
-              ...(state.siteContent[key] || {}),
-              key,
-              title: payload.title ?? state.siteContent[key]?.title ?? '',
-              subtitle: payload.subtitle ?? state.siteContent[key]?.subtitle ?? '',
-              content_data: payload.content_data,
-              is_published: payload.is_published ?? true,
-              updated_at: new Date().toISOString(),
-            },
-          },
-        }));
-
         const updated = await api.content.updateSection(key, payload);
         set((state) => ({
           siteContent: {
@@ -769,80 +599,82 @@ export const usePlatformStore = create<PlatformStore>()(
         return resetSection;
       },
 
-      // Reset
-      resetPlatformState: () =>
-        set({
-          user: emptyUser,
-          buyerDashboardEmptyPreview: false,
-          cart: [],
-          products: [],
-          buyers: [],
-          orders: [],
-          documents: [],
-          notifications: [],
-          adminActivity: [],
-          cms: defaultCMSState,
-          deliveryMethods: [],
-          siteContent: {},
-        }),
+      // Live Backend Synchronization (deduplicated with short cooldown unless forced)
+      syncFromBackend: async (force = false) => {
+        const token = _getCurrentToken();
+        const now = Date.now();
 
-      // Live Backend Synchronization
-      syncFromBackend: async () => {
-        try {
-          const hasAuthToken =
-            typeof window !== 'undefined' &&
-            Boolean(
-              localStorage.getItem('nyuli_access_token') ||
-                document.cookie.split('; ').find((row) => row.startsWith('nyuli_access_token='))
-            );
-
-          const [backendProducts, backendMethods, backendContent] = await Promise.allSettled([
-            api.products.list(),
-            api.deliveryMethods.list(),
-            api.content.getAll(),
-          ]);
-
-          if (backendProducts.status === 'fulfilled' && Array.isArray(backendProducts.value)) {
-            set({ products: backendProducts.value });
-          }
-          if (backendMethods.status === 'fulfilled' && Array.isArray(backendMethods.value)) {
-            set({ deliveryMethods: backendMethods.value });
-          }
-          if (backendContent.status === 'fulfilled' && backendContent.value) {
-            set({ siteContent: backendContent.value });
-          }
-
-          if (!hasAuthToken) {
-            return;
-          }
-
-          const [backendOrders, backendBuyers, backendDocs, backendNotifs] = await Promise.allSettled([
-            api.orders.list(),
-            api.buyers.list(),
-            api.documents.list(),
-            api.notifications.list(),
-          ]);
-
-          if (backendOrders.status === 'fulfilled' && Array.isArray(backendOrders.value)) {
-            set({ orders: backendOrders.value });
-          }
-          if (backendBuyers.status === 'fulfilled' && Array.isArray(backendBuyers.value)) {
-            set({ buyers: backendBuyers.value });
-          }
-          if (backendDocs.status === 'fulfilled' && Array.isArray(backendDocs.value)) {
-            set({ documents: backendDocs.value });
-          }
-          if (backendNotifs.status === 'fulfilled' && Array.isArray(backendNotifs.value)) {
-            set({ notifications: backendNotifs.value });
-          }
-        } catch {
-          // Gracefully continue with local store if backend is not reachable
+        // Reuse in-flight sync if token hasn't changed and caller isn't forcing
+        if (_activeSyncPromise && !force && token === _lastSyncToken) {
+          return _activeSyncPromise;
         }
+        // Skip duplicate sync storms within cooldown window for the same auth token
+        if (
+          !force &&
+          token === _lastSyncToken &&
+          now - _lastSyncAt < SYNC_COOLDOWN_MS
+        ) {
+          return;
+        }
+
+        _lastSyncToken = token;
+        const runSync = (async () => {
+          try {
+            const [backendProducts, backendMethods, backendContent] = await Promise.allSettled([
+              api.products.list(),
+              api.deliveryMethods.list(),
+              api.content.getAll(),
+            ]);
+
+            if (backendProducts.status === 'fulfilled' && Array.isArray(backendProducts.value)) {
+              set({ products: backendProducts.value });
+            }
+            if (backendMethods.status === 'fulfilled' && Array.isArray(backendMethods.value)) {
+              set({ deliveryMethods: backendMethods.value });
+            }
+            if (backendContent.status === 'fulfilled' && backendContent.value) {
+              set({ siteContent: backendContent.value });
+            }
+
+            if (!token) {
+              _lastSyncAt = Date.now();
+              return;
+            }
+
+            const [backendOrders, backendBuyers, backendDocs, backendNotifs] = await Promise.allSettled([
+              api.orders.list(),
+              api.buyers.list(),
+              api.documents.list(),
+              api.notifications.list(),
+            ]);
+
+            if (backendOrders.status === 'fulfilled' && Array.isArray(backendOrders.value)) {
+              set({ orders: backendOrders.value });
+            }
+            if (backendBuyers.status === 'fulfilled' && Array.isArray(backendBuyers.value)) {
+              set({ buyers: backendBuyers.value });
+            }
+            if (backendDocs.status === 'fulfilled' && Array.isArray(backendDocs.value)) {
+              set({ documents: backendDocs.value });
+            }
+            if (backendNotifs.status === 'fulfilled' && Array.isArray(backendNotifs.value)) {
+              set({ notifications: backendNotifs.value });
+            }
+            _lastSyncAt = Date.now();
+          } catch {
+            // Gracefully continue if backend is temporarily unreachable
+          } finally {
+            _activeSyncPromise = null;
+          }
+        })();
+
+        _activeSyncPromise = runSync;
+        return runSync;
       },
     }),
     {
       name: 'nyuli-platform-storage',
-      version: 9,
+      version: 10,
       // Avoid persisting sensitive B2B buyers/orders/documents/notifications in localStorage
       partialize: (state) => ({
         user: state.user,

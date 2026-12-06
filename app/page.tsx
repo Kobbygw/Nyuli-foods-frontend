@@ -29,7 +29,6 @@ import {
   Package,
   Calendar,
 } from 'lucide-react';
-import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import {
   DEFAULT_HERO_CONTENT,
   DEFAULT_OPERATIONAL_PILLARS,

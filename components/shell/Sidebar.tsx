@@ -38,7 +38,7 @@ export function Sidebar() {
   const { user, buyers, orders, sidebarCollapsed, toggleSidebarCollapsed } = usePlatformStore();
   const collapsed = sidebarCollapsed;
 
-  const isAdmin = user.role === 'admin';
+  const isAdmin = user.role === 'admin' && pathname.startsWith('/admin');
 
   const pendingBuyersCount = buyers.filter(
     (b) => b.status === 'Pending Admin Approval' || Boolean(b.pendingUpgradeType)

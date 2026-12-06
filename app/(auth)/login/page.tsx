@@ -21,6 +21,7 @@ function LoginFormContent() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<{ message: string; isPending?: boolean } | null>(null);
@@ -74,9 +75,9 @@ function LoginFormContent() {
         emailVerified: data.user.email_verified ?? true,
       };
 
-      setClientSessionCookies(data.access_token, userObj.role);
+      setClientSessionCookies(data.access_token, userObj.role, rememberMe ? 86400 : null);
       setUser(userObj);
-      void syncFromBackend();
+      void syncFromBackend(true);
       showToast(`Signed in successfully as ${userObj.name}`);
 
       // Honor safe redirect parameter (respecting RBAC boundaries)
@@ -204,7 +205,12 @@ function LoginFormContent() {
 
         <div className="flex items-center justify-between text-[13px]">
           <label className="flex items-center gap-2 text-ink-secondary cursor-pointer">
-            <input type="checkbox" defaultChecked className="accent-forest" />
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="accent-forest"
+            />
             <span>Remember me</span>
           </label>
           <Link

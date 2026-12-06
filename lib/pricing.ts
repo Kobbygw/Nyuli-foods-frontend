@@ -38,7 +38,8 @@ export function getProductWholesaleUnitPrice(
 
 export function formatProductRateSummary(
   product: Product,
-  currency: CurrencyType
+  currency: CurrencyType,
+  allowWholesale = true
 ): {
   unitRateLabel: string | null;
   cartonRateLabel: string | null;
@@ -48,8 +49,8 @@ export function formatProductRateSummary(
   const isWeight = unit === 'kg' || unit === 'lb';
   const weight = isWeight && product.weightPerCarton && product.weightPerCarton > 0 ? product.weightPerCarton : 1;
   const base = getProductBaseUnitPrice(product, currency);
-  const bulk = getProductWholesaleUnitPrice(product, currency);
-  const bulkMin = product.wholesaleMinCartons;
+  const bulk = allowWholesale ? getProductWholesaleUnitPrice(product, currency) : null;
+  const bulkMin = allowWholesale ? product.wholesaleMinCartons : null;
 
   if (!base) {
     return { unitRateLabel: null, cartonRateLabel: null, wholesaleLabel: null };
@@ -62,7 +63,7 @@ export function formatProductRateSummary(
     : `${formatMoney(base, currency)} / ${unit}`;
 
   const wholesaleLabel =
-    bulk && bulkMin && bulkMin > 0
+    allowWholesale && bulk && bulkMin && bulkMin > 0
       ? `${formatMoney(bulk, currency)}/${unit} for ${bulkMin}+ cartons`
       : null;
 
@@ -104,7 +105,8 @@ export function formatPublicProductPricing(product: Product): {
 export function calculateProductLine(
   product: Product,
   cartons: number,
-  currency: CurrencyType
+  currency: CurrencyType,
+  allowWholesale = true
 ): OrderLineItem {
   const qty = Math.max(1, Math.floor(Number(cartons) || 1));
   const unit = (product.pricingUnit || 'kg') as PricingUnit;
@@ -115,14 +117,15 @@ export function calculateProductLine(
       : 1;
   const totalUnits = Math.round(qty * unitsPerCarton * 100) / 100;
 
-  const basePrice = getProductBaseUnitPrice(product, currency);
-  const bulkMin = product.wholesaleMinCartons || null;
-  const bulkPrice = getProductWholesaleUnitPrice(product, currency);
+  const isQuoteOnly = (product.priceMode || '').trim().toLowerCase() === 'request a quote';
+  const basePrice = isQuoteOnly ? null : getProductBaseUnitPrice(product, currency);
+  const bulkMin = allowWholesale && !isQuoteOnly ? product.wholesaleMinCartons || null : null;
+  const bulkPrice = allowWholesale && !isQuoteOnly ? getProductWholesaleUnitPrice(product, currency) : null;
 
   let effectiveUnitPrice: number | null = null;
   let tierApplied: 'standard' | 'wholesale' | 'quote' = 'quote';
 
-  if (bulkMin && bulkMin > 0 && qty >= bulkMin && bulkPrice) {
+  if (allowWholesale && bulkMin && bulkMin > 0 && qty >= bulkMin && bulkPrice) {
     effectiveUnitPrice = Math.round(bulkPrice * 100) / 100;
     tierApplied = 'wholesale';
   } else if (basePrice) {
@@ -171,7 +174,8 @@ export function calculateProductLine(
 export function calculateCartPricing(
   cart: CartItem[],
   products: Product[],
-  currency: CurrencyType
+  currency: CurrencyType,
+  allowWholesale = true
 ): {
   lines: Array<{ cartItem: CartItem; product?: Product; line?: OrderLineItem }>;
   pricedSubtotal: number;
@@ -188,7 +192,7 @@ export function calculateCartPricing(
       hasUnpricedItems = true;
       return { cartItem };
     }
-    const line = calculateProductLine(product, cartItem.qty, currency);
+    const line = calculateProductLine(product, cartItem.qty, currency, allowWholesale);
     if (line.lineTotal === null) {
       hasUnpricedItems = true;
     } else {

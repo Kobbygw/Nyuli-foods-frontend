@@ -50,6 +50,7 @@ export function Badge({ status, variant, className, children, ...props }: BadgeP
     } else if (
       s === 'suspended' ||
       s === 'rejected' ||
+      s === 'cancelled' ||
       s === 'unpaid' ||
       s === 'expired' ||
       s === 'out of stock'

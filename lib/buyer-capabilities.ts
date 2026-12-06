@@ -38,6 +38,7 @@ export interface BuyerCapabilities {
   cartonStep: number;
   maxCartonQty: number | null;
   // Unlocked capabilities
+  canAccessWholesalePricing: boolean;
   canUseSeaFreight: boolean;
   canUploadPO: boolean;
   canUseCommercialTerms: boolean;
@@ -75,7 +76,7 @@ export function getBuyerCapabilities(buyer?: Buyer | null): BuyerCapabilities {
       tierLabel: 'Ghana Individual Account',
       tierShortLabel: 'Ghana · Individual',
       tierSummary:
-        'Personal buyer account for fresh & frozen produce delivery across Ghana with instant MoMo or bank settlement.',
+        'Personal buyer account for fresh & frozen produce delivery across Ghana (up to 20 cartons per order) with instant MoMo or bank settlement.',
       market: 'domestic',
       accountType: 'individual',
       isDomestic: true,
@@ -85,7 +86,8 @@ export function getBuyerCapabilities(buyer?: Buyer | null): BuyerCapabilities {
       defaultCartonQty: 2,
       minCartonQty: 1,
       cartonStep: 1,
-      maxCartonQty: null,
+      maxCartonQty: 20,
+      canAccessWholesalePricing: false,
       canUseSeaFreight: false,
       canUploadPO: false,
       canUseCommercialTerms: false,
@@ -127,6 +129,7 @@ export function getBuyerCapabilities(buyer?: Buyer | null): BuyerCapabilities {
       minCartonQty: 5,
       cartonStep: 5,
       maxCartonQty: null,
+      canAccessWholesalePricing: true,
       canUseSeaFreight: false,
       canUploadPO: true,
       canUseCommercialTerms: true,
@@ -174,6 +177,7 @@ export function getBuyerCapabilities(buyer?: Buyer | null): BuyerCapabilities {
       minCartonQty: 1,
       cartonStep: 1,
       maxCartonQty: 20,
+      canAccessWholesalePricing: false,
       canUseSeaFreight: false,
       canUploadPO: false,
       canUseCommercialTerms: false,
@@ -219,6 +223,7 @@ export function getBuyerCapabilities(buyer?: Buyer | null): BuyerCapabilities {
     minCartonQty: 20,
     cartonStep: 10,
     maxCartonQty: null,
+    canAccessWholesalePricing: true,
     canUseSeaFreight: true,
     canUploadPO: true,
     canUseCommercialTerms: true,

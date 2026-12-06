@@ -652,7 +652,7 @@ export default function AdminContentPage() {
           </div>
 
           {/* Headline & Description Editor */}
-          <div className="grid grid-cols-1 gap-4 p-4 bg-sand/20 rounded border border-hairline">
+          <div className="grid grid-cols-1 gap-4 p-4 bg-offwhite rounded border border-hairline">
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
                 Calendar Section Headline
@@ -703,7 +703,7 @@ export default function AdminContentPage() {
                         <span className="font-heading font-semibold text-[15px] text-ink">
                           {crop.crop}
                         </span>
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-sand/60 text-ink">
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-sage/60 text-ink">
                           {crop.badge}
                         </span>
                       </div>
@@ -756,7 +756,7 @@ export default function AdminContentPage() {
                       <Clock className="w-3 h-3 text-forest shrink-0" />
                       <span>Window: <strong>{crop.window}</strong></span>
                     </div>
-                    <div className="text-[11px] text-ink font-mono bg-sand/30 px-2 py-1 rounded mt-1">
+                    <div className="text-[11px] text-ink font-mono bg-offwhite px-2 py-1 rounded mt-1">
                       {crop.specs}
                     </div>
                   </div>

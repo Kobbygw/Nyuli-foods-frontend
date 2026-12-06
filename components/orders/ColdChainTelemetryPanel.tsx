@@ -38,6 +38,19 @@ export function ColdChainTelemetryPanel({
   const [reeferTemp, setReeferTemp] = useState('-18.5°C');
   const [statusText, setStatusText] = useState('Optimal Cold Chain');
 
+  // Keep form defaults synced when parent order data arrives asynchronously
+  useEffect(() => {
+    if (defaultContainerNo) setContainerId(defaultContainerNo);
+  }, [defaultContainerNo]);
+
+  useEffect(() => {
+    if (defaultCarrier) setCarrier(defaultCarrier);
+  }, [defaultCarrier]);
+
+  useEffect(() => {
+    if (defaultRoute) setRoute(defaultRoute);
+  }, [defaultRoute]);
+
   useEffect(() => {
     let active = true;
     api.telemetry
@@ -222,6 +235,24 @@ export function ColdChainTelemetryPanel({
                   <p className="text-[11px] text-ink-secondary tabular-nums">{rec.timestamp}</p>
                 )}
               </div>
+              {rec.history && rec.history.length > 1 && (
+                <div className="col-span-2 sm:col-span-4 pt-3 mt-1 border-t border-hairline/70">
+                  <p className="text-[10.5px] uppercase tracking-wider text-ink-secondary font-semibold mb-1.5">
+                    Reading History ({rec.history.length})
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {rec.history.slice(0, 6).map((h, idx) => (
+                      <span
+                        key={`${rec.id}-h-${idx}`}
+                        className="text-[11px] bg-offwhite border border-hairline rounded px-2 py-0.5 text-ink tabular-nums"
+                      >
+                        <strong className="text-forest">{h.reefer_temp}</strong> · {h.status}
+                        {h.timestamp ? ` (${h.timestamp})` : ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

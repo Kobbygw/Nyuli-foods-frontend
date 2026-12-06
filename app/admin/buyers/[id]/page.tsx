@@ -144,25 +144,27 @@ export default function AdminBuyerDetailPage() {
     return documents.filter((d) => d.buyerId === buyer.id || (d.orderId && orderIds.has(d.orderId)));
   }, [documents, buyer, bOrders]);
 
-  const financialSummary = useMemo(() => {
-    let totalAmount = 0;
-    let totalPaid = 0;
-    let totalBalance = 0;
-    let hasStructuredTotals = false;
+  const financialSummaryByCurrency = useMemo(() => {
+    const map: Record<string, { totalAmount: number; totalPaid: number; totalBalance: number }> = {};
 
     for (const o of bOrders) {
-      if (typeof o.totalAmount === 'number' && !Number.isNaN(o.totalAmount)) {
-        totalAmount += o.totalAmount;
-        hasStructuredTotals = true;
+      if (typeof o.totalAmount !== 'number' || Number.isNaN(o.totalAmount)) continue;
+      const cur = (o.currency || (o.marketType === 'domestic' ? 'GHS' : 'USD')).toUpperCase();
+      if (!map[cur]) {
+        map[cur] = { totalAmount: 0, totalPaid: 0, totalBalance: 0 };
       }
+      map[cur].totalAmount += o.totalAmount;
       if (typeof o.paidAmount === 'number' && !Number.isNaN(o.paidAmount)) {
-        totalPaid += o.paidAmount;
+        map[cur].totalPaid += o.paidAmount;
       }
       if (typeof o.balanceAmount === 'number' && !Number.isNaN(o.balanceAmount)) {
-        totalBalance += o.balanceAmount;
+        map[cur].totalBalance += o.balanceAmount;
       }
     }
-    return { totalAmount, totalPaid, totalBalance, hasStructuredTotals };
+    return Object.entries(map).map(([currency, totals]) => ({
+      currency: (currency === 'GHS' ? 'GHS' : 'USD') as 'GHS' | 'USD',
+      ...totals,
+    }));
   }, [bOrders]);
 
   const openEditModal = () => {
@@ -556,32 +558,36 @@ export default function AdminBuyerDetailPage() {
               </Link>
             </div>
 
-            {bOrders.length > 0 && financialSummary.hasStructuredTotals && (
-              <div className="grid grid-cols-3 gap-3 text-[12.5px]">
-                <div className="bg-offwhite border border-hairline rounded p-3">
-                  <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
-                    Total Ordered
-                  </p>
-                  <p className="font-semibold text-ink mt-0.5 tabular-nums">
-                    {formatMoney(financialSummary.totalAmount, caps.currency)}
-                  </p>
-                </div>
-                <div className="bg-offwhite border border-hairline rounded p-3">
-                  <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
-                    Recorded Paid
-                  </p>
-                  <p className="font-semibold text-forest mt-0.5 tabular-nums">
-                    {formatMoney(financialSummary.totalPaid, caps.currency)}
-                  </p>
-                </div>
-                <div className="bg-offwhite border border-hairline rounded p-3">
-                  <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
-                    Balance Due
-                  </p>
-                  <p className="font-semibold text-ink mt-0.5 tabular-nums">
-                    {formatMoney(financialSummary.totalBalance, caps.currency)}
-                  </p>
-                </div>
+            {bOrders.length > 0 && financialSummaryByCurrency.length > 0 && (
+              <div className="space-y-2.5">
+                {financialSummaryByCurrency.map((summary) => (
+                  <div key={summary.currency} className="grid grid-cols-3 gap-3 text-[12.5px]">
+                    <div className="bg-offwhite border border-hairline rounded p-3">
+                      <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
+                        Total Ordered ({summary.currency})
+                      </p>
+                      <p className="font-semibold text-ink mt-0.5 tabular-nums">
+                        {formatMoney(summary.totalAmount, summary.currency)}
+                      </p>
+                    </div>
+                    <div className="bg-offwhite border border-hairline rounded p-3">
+                      <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
+                        Recorded Paid ({summary.currency})
+                      </p>
+                      <p className="font-semibold text-forest mt-0.5 tabular-nums">
+                        {formatMoney(summary.totalPaid, summary.currency)}
+                      </p>
+                    </div>
+                    <div className="bg-offwhite border border-hairline rounded p-3">
+                      <p className="text-[11px] uppercase tracking-wider text-ink-secondary">
+                        Balance Due ({summary.currency})
+                      </p>
+                      <p className="font-semibold text-ink mt-0.5 tabular-nums">
+                        {formatMoney(summary.totalBalance, summary.currency)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 

@@ -1,17 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { usePlatformStore } from '@/lib/store';
 import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
+import { formatProductRateSummary } from '@/lib/pricing';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
-import { ArrowLeft, Check, ShoppingCart, Send, Package } from 'lucide-react';
-import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
+import { Product } from '@/types';
+import { ArrowLeft, Check, ShoppingCart, Send, Package, Loader2 } from 'lucide-react';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -26,7 +27,31 @@ export default function ProductDetailPage() {
   );
   const caps = getBuyerCapabilities(currentBuyer);
 
-  const product = products.find((p) => p.id === id);
+  const storeProduct = products.find((p) => p.id === id);
+  const [fetchedProduct, setFetchedProduct] = useState<Product | null>(null);
+  const [loadingProduct, setLoadingProduct] = useState(false);
+
+  useEffect(() => {
+    if (!id || storeProduct) return;
+    let active = true;
+    setLoadingProduct(true);
+    api.products
+      .get(id)
+      .then((p) => {
+        if (active && p?.id) setFetchedProduct(p);
+      })
+      .catch(() => {
+        // Product not found
+      })
+      .finally(() => {
+        if (active) setLoadingProduct(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, storeProduct]);
+
+  const product = storeProduct || fetchedProduct;
   usePageTitle(product ? `${product.name} — Wholesale Catalog` : 'Produce Details');
 
   const [selectedImgState, setSelectedImgState] = useState<{
@@ -41,8 +66,20 @@ export default function ProductDetailPage() {
     setSelectedImgState({ productId: product?.id || id || '', url });
   const [isQuoteOpen, setIsQuoteOpen] = useState(false);
   const [quoteQty, setQuoteQty] = useState('');
+  const [quoteDestination, setQuoteDestination] = useState(
+    currentBuyer?.port || (caps.isDomestic ? 'Kumasi / Accra, Ghana' : '')
+  );
   const [quoteNotes, setQuoteNotes] = useState('');
   const [submittingQuote, setSubmittingQuote] = useState(false);
+
+  if (loadingProduct && !product) {
+    return (
+      <div className="bg-white border border-hairline rounded p-12 text-center">
+        <Loader2 className="w-7 h-7 text-forest animate-spin mx-auto mb-3" />
+        <p className="text-[14.5px] font-medium text-ink">Loading produce specifications...</p>
+      </div>
+    );
+  }
 
   if (!product) {
     return (
@@ -69,6 +106,10 @@ export default function ProductDetailPage() {
     if (submittingQuote) return;
     setSubmittingQuote(true);
     try {
+      const destinationNote = quoteDestination.trim()
+        ? `Destination: ${quoteDestination.trim()}`
+        : '';
+      const combinedMessage = [destinationNote, quoteNotes.trim()].filter(Boolean).join(' | ');
       await api.inquiries.create({
         name: currentBuyer?.contact || user.name || 'Portal Buyer',
         email: currentBuyer?.email || user.email || '',
@@ -78,7 +119,7 @@ export default function ProductDetailPage() {
         quantity: quoteQty.trim() || String(caps.defaultCartonQty),
         unit: product.packaging || 'Cartons',
         incoterm: caps.isDomestic ? 'Cold-Chain Road Delivery' : 'FOB Port of Tema',
-        message: quoteNotes.trim(),
+        message: combinedMessage,
       });
       setIsQuoteOpen(false);
       showToast(`Quotation request for ${product.name} (${quoteQty || 'Per Spec'}) submitted to Trade Desk.`);
@@ -178,6 +219,44 @@ export default function ProductDetailPage() {
                 <dt className="text-ink-secondary">Shelf Life</dt>
                 <dd className="col-span-2 text-ink">{product.shelfLife}</dd>
               </div>
+              <div className="py-2.5 grid grid-cols-3">
+                <dt className="text-ink-secondary">
+                  {caps.canAccessWholesalePricing ? 'Pricing & Bulk Tier' : 'Retail Pricing'}
+                </dt>
+                <dd className="col-span-2 text-forest font-semibold tabular-nums">
+                  {(() => {
+                    const rate = formatProductRateSummary(
+                      product,
+                      caps.currency,
+                      caps.canAccessWholesalePricing
+                    );
+                    if (!rate.unitRateLabel) return product.priceMode || 'Request a Quote';
+                    return (
+                      <div>
+                        <span>{rate.unitRateLabel}</span>
+                        {rate.cartonRateLabel && (
+                          <span className="block text-[12px] font-normal text-ink-secondary">
+                            {rate.cartonRateLabel}
+                          </span>
+                        )}
+                        {caps.canAccessWholesalePricing && rate.wholesaleLabel && (
+                          <span className="block text-[12px] font-medium text-forest mt-0.5">
+                            Wholesale: {rate.wholesaleLabel}
+                          </span>
+                        )}
+                        {!caps.canAccessWholesalePricing && (
+                          <Link
+                            href="/portal/settings#upgrade"
+                            className="inline-block text-[12px] font-medium text-forest hover:underline mt-1"
+                          >
+                            Upgrade to a Company Account for Wholesale Rates &rarr;
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </dd>
+              </div>
             </dl>
           </div>
 
@@ -198,19 +277,28 @@ export default function ProductDetailPage() {
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="inline-flex items-center gap-2 bg-forest hover:bg-forest-dark text-white text-[14px] font-medium px-6 py-2.5 rounded transition-colors"
+                className="inline-flex items-center gap-2 bg-forest hover:bg-forest-dark text-white text-[14px] font-medium px-6 py-2.5 rounded transition-colors cursor-pointer"
               >
                 <ShoppingCart className="w-4 h-4" />
                 <span>Add to Order Cart</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setIsQuoteOpen(true)}
-                className="inline-flex items-center gap-2 border border-forest text-forest hover:bg-sage/40 text-[14px] font-medium px-6 py-2.5 rounded transition-colors"
-              >
-                <Send className="w-4 h-4" />
-                <span>Request Quotation</span>
-              </button>
+              {caps.canAccessWholesalePricing ? (
+                <button
+                  type="button"
+                  onClick={() => setIsQuoteOpen(true)}
+                  className="inline-flex items-center gap-2 border border-forest text-forest hover:bg-sage/40 text-[14px] font-medium px-6 py-2.5 rounded transition-colors cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Request Quotation</span>
+                </button>
+              ) : (
+                <Link
+                  href="/portal/settings#upgrade"
+                  className="inline-flex items-center gap-2 border border-forest text-forest hover:bg-sage/40 text-[14px] font-medium px-5 py-2.5 rounded transition-colors"
+                >
+                  <span>Upgrade to Company for Wholesale Rates</span>
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -249,11 +337,17 @@ export default function ProductDetailPage() {
                 href={`/portal/catalog/${rp.id}`}
                 className="bg-white border border-hairline hover:border-forest rounded p-4 flex items-center gap-4 transition-colors group"
               >
-                <img
-                  src={rp.image}
-                  alt={rp.name}
-                  className="w-16 h-16 rounded object-cover shrink-0 border border-hairline"
-                />
+                {rp.image ? (
+                  <img
+                    src={rp.image}
+                    alt={rp.name}
+                    className="w-16 h-16 rounded object-cover shrink-0 border border-hairline"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded bg-offwhite shrink-0 border border-hairline flex items-center justify-center text-ink-secondary">
+                    <Package className="w-6 h-6 opacity-50" />
+                  </div>
+                )}
                 <div>
                   <p className="font-heading font-semibold text-[14.5px] text-ink group-hover:text-forest">
                     {rp.name}
@@ -292,12 +386,14 @@ export default function ProductDetailPage() {
           </div>
           <div>
             <label className="block text-[12.5px] font-medium text-ink mb-1">
-              Destination Port *
+              {caps.isDomestic ? 'Delivery City / Region *' : 'Destination Port / City *'}
             </label>
             <input
               type="text"
               required
-              defaultValue="Rotterdam, Netherlands"
+              value={quoteDestination}
+              onChange={(e) => setQuoteDestination(e.target.value)}
+              placeholder={caps.isDomestic ? 'e.g. Accra, Greater Accra' : 'e.g. Rotterdam, Netherlands'}
               className="input-field"
             />
           </div>

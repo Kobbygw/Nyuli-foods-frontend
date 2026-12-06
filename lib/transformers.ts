@@ -24,18 +24,11 @@ import {
 // PRODUCT TRANSFORMERS
 // ==============================================================================
 
-export const DEFAULT_PRODUCT_IMAGE =
-  'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&fit=crop&w=600&q=85';
-
 export function resolveImageUrl(url?: string): string {
   if (!url || !url.trim()) return '';
 
   const rawUrl = url.trim();
-  const backendOrigin = (
-    process.env.NEXT_PUBLIC_API_URL ||
-    process.env.API_BASE_URL ||
-    ''
-  )
+  const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || '')
     .replace(/\/api\/v1\/?$/, '')
     .replace(/\/$/, '');
 
@@ -186,6 +179,8 @@ export function transformOrder(raw: any): Order {
     buyerCompany: raw.buyerCompany ?? raw.buyer_company ?? '',
     buyerAccountType: (raw.buyerAccountType ?? raw.buyer_account_type ?? undefined) as AccountType | undefined,
     contactName: raw.contactName ?? raw.contact_name ?? '',
+    contactPhone: raw.contactPhone ?? raw.contact_phone ?? '',
+    shippingAddress: raw.shippingAddress ?? raw.shipping_address ?? '',
     product: raw.product || '',
     quantity: raw.quantity || '',
     orderDate: raw.orderDate ?? raw.order_date ?? '',
@@ -237,6 +232,8 @@ export function toBackendOrder(data: {
   country?: string;
   incoterm?: string;
   shippingNotes?: string;
+  contactPhone?: string;
+  shippingAddress?: string;
   marketType?: MarketType;
   currency?: CurrencyType;
   region?: string;
@@ -256,6 +253,8 @@ export function toBackendOrder(data: {
     country: data.country,
     incoterm: data.incoterm,
     shipping_notes: data.shippingNotes,
+    contact_phone: data.contactPhone,
+    shipping_address: data.shippingAddress,
     market_type: data.marketType,
     currency: data.currency,
     region: data.region,
@@ -334,6 +333,7 @@ export function transformDocument(raw: any): ExportDocument {
     size: raw.size || '0 KB',
     storagePath,
     hasFile: Boolean(raw.hasFile ?? raw.has_file ?? storagePath),
+    uploadedByRole: (raw.uploadedByRole ?? raw.uploaded_by_role ?? 'admin') as UserRole,
     issuer: raw.issuer || 'NYULI Foods Operations',
     status: raw.status || 'Verified',
   };
@@ -431,6 +431,5 @@ export function transformAdminInvitation(raw: any): AdminInvitation {
     createdAt: raw.created_at ?? raw.createdAt ?? '',
     emailSent: raw.email_sent ?? raw.emailSent ?? null,
     emailError: raw.email_error ?? raw.emailError ?? null,
-    devInviteUrl: raw.dev_invite_url ?? raw.devInviteUrl ?? null,
   };
 }

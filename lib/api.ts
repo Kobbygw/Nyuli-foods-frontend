@@ -3,7 +3,7 @@
  * Connects the Next.js frontend to the FastAPI / Supabase backend engine.
  */
 
-import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord } from '@/types';
+import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord, PaystackConfig, PaystackInitResult, PaymentTransaction, PaystackVerifyResult } from '@/types';
 import { emitSessionExpired } from './auth';
 import {
   transformProduct,
@@ -49,7 +49,7 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
     response = await fetch(url, {
       ...options,
       headers,
-      credentials: 'include', // Sends HTTP-only session cookies
+      credentials: 'include', // Include cross-origin session cookies alongside Bearer header
     });
   } catch (networkErr: unknown) {
     const rawMsg = networkErr instanceof Error ? networkErr.message : 'Network error';
@@ -73,9 +73,13 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
       // Fallback to generic statusText
     }
 
-    // Trigger clean Session Expired modal when an authenticated portal request gets 401
+    // Trigger clean Session Expired modal on 401, or when a buyer's account was suspended/deactivated
+    const isAccountRevoked403 =
+      response.status === 403 &&
+      /(suspended|deactivated|declined|only active accounts)/i.test(errorDetail);
+
     if (
-      response.status === 401 &&
+      (response.status === 401 || isAccountRevoked403) &&
       typeof window !== 'undefined' &&
       !endpoint.startsWith('/auth/login') &&
       !endpoint.startsWith('/auth/register')
@@ -348,6 +352,8 @@ export const api = {
       country?: string;
       incoterm?: string;
       shippingNotes?: string;
+      contactPhone?: string;
+      shippingAddress?: string;
       marketType?: MarketType;
       currency?: CurrencyType;
       region?: string;
@@ -448,6 +454,27 @@ export const api = {
       });
       return transformOrder(raw);
     },
+    updateQuote: async (
+      id: string,
+      data: { totalAmount: number; note?: string; notifyBuyer?: boolean }
+    ): Promise<Order> => {
+      const raw = await fetchAPI<any>(`/orders/${encodeURIComponent(id)}/quote`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          total_amount: data.totalAmount,
+          note: data.note,
+          notify_buyer: data.notifyBuyer ?? true,
+        }),
+      });
+      return transformOrder(raw);
+    },
+    cancel: async (id: string, reason = ''): Promise<Order> => {
+      const raw = await fetchAPI<any>(`/orders/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+      return transformOrder(raw);
+    },
     downloadPaymentProof: (id: string, fallbackFilename = 'payment_receipt.pdf'): Promise<void> =>
       downloadProtectedBlob(
         `/orders/${encodeURIComponent(id)}/payment-proof/download`,
@@ -519,57 +546,11 @@ export const api = {
       fetchAPI<void>(`/documents/${id}`, {
         method: 'DELETE',
       }),
-    download: async (id: string, fallbackFilename = 'document.pdf'): Promise<void> => {
-      const url = `${API_BASE_URL}/documents/${encodeURIComponent(id)}/download`;
-      const headers = new Headers();
-      if (typeof window !== 'undefined') {
-        const token =
-          localStorage.getItem('nyuli_access_token') ||
-          document.cookie
-            .split('; ')
-            .find((row) => row.startsWith('nyuli_access_token='))
-            ?.split('=')[1];
-        if (token) {
-          headers.set('Authorization', `Bearer ${token}`);
-        }
-      }
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers,
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        let detail = `Download failed (${response.status})`;
-        try {
-          const errJson = await response.json();
-          if (typeof errJson.detail === 'string' && errJson.detail) {
-            detail = errJson.detail;
-          }
-        } catch {
-          // ignore
-        }
-        if (response.status === 401 && typeof window !== 'undefined') {
-          emitSessionExpired(detail);
-        }
-        throw new Error(detail);
-      }
-
-      const blob = await response.blob();
-      const disposition = response.headers.get('content-disposition') || '';
-      const match = disposition.match(/filename="?([^"]+)"?/i);
-      const filename = match?.[1] || fallbackFilename;
-
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
-    },
+    download: (id: string, fallbackFilename = 'document.pdf'): Promise<void> =>
+      downloadProtectedBlob(
+        `/documents/${encodeURIComponent(id)}/download`,
+        fallbackFilename
+      ),
   },
 
   // Cold-Chain Telemetry Radar
@@ -778,6 +759,95 @@ export const api = {
       return fetchAPI<any>(`/content/${sectionKey}/reset`, {
         method: 'POST',
       });
+    },
+  },
+
+  // Paystack Online Payments (MoMo, Card & Bank Transfer)
+  payments: {
+    getPaystackConfig: async (): Promise<PaystackConfig> => {
+      const raw = await fetchAPI<any>('/payments/paystack/config');
+      return {
+        configured: Boolean(raw?.configured),
+        mode: raw?.mode || 'unconfigured',
+        enabledCurrencies: Array.isArray(raw?.enabled_currencies) ? raw.enabled_currencies : ['GHS'],
+        channels: Array.isArray(raw?.channels) ? raw.channels : ['mobile_money', 'card'],
+      };
+    },
+    initializePaystack: async (
+      orderId: string,
+      amountOverride?: number
+    ): Promise<PaystackInitResult> => {
+      const payload: Record<string, any> = { order_id: orderId };
+      if (typeof amountOverride === 'number' && amountOverride > 0) {
+        payload.amount_override = amountOverride;
+      }
+      const raw = await fetchAPI<any>('/payments/paystack/initialize', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return {
+        authorizationUrl: raw.authorization_url,
+        accessCode: raw.access_code || '',
+        reference: raw.reference,
+        amount: Number(raw.amount),
+        currency: (raw.currency || 'GHS') as CurrencyType,
+        mode: raw.mode || 'test',
+      };
+    },
+    verifyPaystack: async (reference: string): Promise<PaystackVerifyResult> => {
+      const raw = await fetchAPI<any>(
+        `/payments/paystack/verify/${encodeURIComponent(reference)}`
+      );
+      const t = raw.transaction || {};
+      return {
+        verified: Boolean(raw.verified),
+        status: raw.status || t.status || 'initialized',
+        alreadySettled: Boolean(raw.already_settled),
+        transaction: {
+          id: t.id,
+          orderId: t.order_id,
+          buyerId: t.buyer_id,
+          provider: t.provider || 'paystack',
+          reference: t.reference,
+          providerTransactionId: t.provider_transaction_id ?? null,
+          currency: (t.currency || 'GHS') as CurrencyType,
+          amountMinor: Number(t.amount_minor || 0),
+          amountMajor: Number(t.amount_major || 0),
+          channel: t.channel || '',
+          channelDetail: t.channel_detail || '',
+          status: t.status || 'initialized',
+          gatewayResponse: t.gateway_response || '',
+          customerEmail: t.customer_email || '',
+          mode: t.mode || 'test',
+          paidAt: t.paid_at ?? null,
+          createdAt: t.created_at || '',
+        },
+        order: transformOrder(raw.order),
+      };
+    },
+    listForOrder: async (orderId: string): Promise<PaymentTransaction[]> => {
+      const raw = await fetchAPI<any[]>(`/payments/orders/${encodeURIComponent(orderId)}`);
+      return Array.isArray(raw)
+        ? raw.map((t) => ({
+            id: t.id,
+            orderId: t.order_id,
+            buyerId: t.buyer_id,
+            provider: t.provider || 'paystack',
+            reference: t.reference,
+            providerTransactionId: t.provider_transaction_id ?? null,
+            currency: (t.currency || 'GHS') as CurrencyType,
+            amountMinor: Number(t.amount_minor || 0),
+            amountMajor: Number(t.amount_major || 0),
+            channel: t.channel || '',
+            channelDetail: t.channel_detail || '',
+            status: t.status || 'initialized',
+            gatewayResponse: t.gateway_response || '',
+            customerEmail: t.customer_email || '',
+            mode: t.mode || 'test',
+            paidAt: t.paid_at ?? null,
+            createdAt: t.created_at || '',
+          }))
+        : [];
     },
   },
 };

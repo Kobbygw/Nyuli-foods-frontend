@@ -1,27 +1,71 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-function parseJwtPayload(token: string) {
+interface JwtPayload {
+  sub?: string;
+  exp?: number;
+  role?: string;
+}
+
+function base64UrlToUint8Array(base64Url: string): Uint8Array {
+  const padded = base64Url
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .padEnd(Math.ceil(base64Url.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function parseJwtPayload(token: string): JwtPayload | null {
   try {
-    const base64Url = token.split('.')[1];
-    if (!base64Url) return null;
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
+    const parts = token.split('.');
+    if (parts.length !== 3 || !parts[1]) return null;
+    const bytes = base64UrlToUint8Array(parts[1]);
+    const jsonPayload = new TextDecoder().decode(bytes);
+    return JSON.parse(jsonPayload) as JwtPayload;
   } catch {
     return null;
   }
 }
 
-export function middleware(request: NextRequest) {
+async function verifyJwtSignatureHs256(token: string, secret: string): Promise<boolean> {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const [headerB64, payloadB64, sigB64] = parts;
+    const headerJson = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(headerB64)));
+    if (headerJson?.alg !== 'HS256') return false;
+
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const data = encoder.encode(`${headerB64}.${payloadB64}`);
+    const signature = base64UrlToUint8Array(sigB64);
+    return await crypto.subtle.verify(
+      'HMAC',
+      key,
+      signature as unknown as BufferSource,
+      data as unknown as BufferSource
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const token = request.cookies.get('nyuli_access_token')?.value;
+  const edgeJwtSecret = (process.env.JWT_SECRET_KEY || process.env.SECRET_KEY || '').trim();
 
   let isAuthenticated = false;
   let hadExpiredToken = false;
@@ -29,11 +73,15 @@ export function middleware(request: NextRequest) {
 
   if (token) {
     const payload = parseJwtPayload(token);
-    if (payload && payload.sub) {
+    const sigValid = edgeJwtSecret
+      ? await verifyJwtSignatureHs256(token, edgeJwtSecret)
+      : true;
+
+    if (payload && payload.sub && sigValid) {
       const isExpired = payload.exp && payload.exp * 1000 < Date.now();
       if (!isExpired) {
         isAuthenticated = true;
-        // Derive role strictly from JWT claim; default to 'buyer' (never escalate via unsigned cookie)
+        // Derive role strictly from verified JWT claim; default to 'buyer'
         userRole = payload.role === 'admin' ? 'admin' : 'buyer';
       } else {
         hadExpiredToken = true;

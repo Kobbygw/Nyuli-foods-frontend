@@ -11,7 +11,6 @@ import { useToast } from '@/components/ui/Toast';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
 import { Product } from '@/types';
 import { cn } from '@/lib/utils';
-import { DEFAULT_PRODUCT_IMAGE } from '@/lib/transformers';
 import { Filter, Search, X, Check, Eye, Package } from 'lucide-react';
 
 function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
@@ -89,10 +88,10 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
           <p className="text-[13.5px] text-ink-secondary mt-0.5">
             {caps.isDomestic
               ? caps.isIndividual
-                ? 'Browse fresh and frozen produce priced in GHS for Ghana cold-chain delivery or Kumasi depot pickup.'
+                ? 'Browse fresh and frozen produce priced at standard retail rates in GHS (up to 20 cartons per order) for Ghana cold-chain delivery or Kumasi depot pickup.'
                 : 'Browse wholesale produce priced in GHS with bulk carton tiers and Ghana cold-chain distribution.'
               : caps.isIndividual
-              ? 'Browse export-grade produce priced in USD for personal air express delivery (up to 20 cartons per order).'
+              ? 'Browse export-grade produce priced at standard retail rates in USD for personal air express delivery (up to 20 cartons per order).'
               : 'Browse commercial export produce priced in USD with bulk container tiers and full phytosanitary compliance.'}
           </p>
         </div>
@@ -466,7 +465,11 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
                       <div className="flex justify-between">
                         <span>Pricing:</span>
                         {(() => {
-                          const rate = formatProductRateSummary(p, caps.currency);
+                          const rate = formatProductRateSummary(
+                            p,
+                            caps.currency,
+                            caps.canAccessWholesalePricing
+                          );
                           const fallback =
                             (p.priceMode || '').trim().toLowerCase() === 'calculated'
                               ? 'Quote on Proforma'
@@ -507,6 +510,7 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
         onClose={() => setInspectProduct(null)}
         isBuyerPortal={true}
         currency={caps.currency}
+        allowWholesale={caps.canAccessWholesalePricing}
         onAddToCart={(prod) => {
           addToCartWithQty(prod.id, caps.defaultCartonQty, prod.packaging);
           showToast(

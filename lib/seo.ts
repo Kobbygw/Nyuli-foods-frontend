@@ -8,8 +8,7 @@ export const DEFAULT_SEO_DESCRIPTION =
   'NYULI Foods processes and delivers Ghanaian agricultural produce with unbroken cold-chain handling for domestic wholesale across Ghana and international export markets.';
 
 export const API_V1_URL = (
-  process.env.NEXT_PUBLIC_API_URL ||
-  'https://nyuli-foods-backend.onrender.com/api/v1'
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'
 ).replace(/\/$/, '');
 
 export interface PublicProductDTO {

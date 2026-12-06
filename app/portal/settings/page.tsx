@@ -97,6 +97,37 @@ export default function BuyerSettingsPage() {
     }
   };
 
+  const [notifPrefs, setNotifPrefs] = useState({
+    orderProforma: true,
+    dispatchMilestones: true,
+    tradeDocs: true,
+    paymentReceipts: true,
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('nyuli_buyer_notif_prefs');
+      if (saved) {
+        setNotifPrefs((prev) => ({ ...prev, ...JSON.parse(saved) }));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleNotifPref = (key: keyof typeof notifPrefs) => {
+    setNotifPrefs((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem('nyuli_buyer_notif_prefs', JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      showToast('Notification preference saved.');
+      return next;
+    });
+  };
+
   // Profile Form State
   const [company, setCompany] = useState(buyer?.company || '');
   const [contact, setContact] = useState(buyer?.contact || '');
@@ -246,7 +277,7 @@ export default function BuyerSettingsPage() {
 
         {/* Verification Credentials Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5 text-[12.5px]">
-          <div className="bg-sand/30 p-3 rounded border border-hairline/60">
+          <div className="bg-offwhite p-3 rounded border border-hairline/60">
             <div className="text-ink-secondary text-[11.5px] uppercase tracking-wide">Account ID</div>
             <div className="font-mono font-medium text-ink mt-0.5">{buyer?.id || '—'}</div>
           </div>
@@ -576,19 +607,39 @@ export default function BuyerSettingsPage() {
         <div className="space-y-3 text-[13.5px]">
           <label className="flex items-center justify-between cursor-pointer py-1 border-b border-hairline/60">
             <span>Order Acceptance &amp; Proforma Invoice Alerts</span>
-            <input type="checkbox" defaultChecked className="accent-forest" />
+            <input
+              type="checkbox"
+              checked={notifPrefs.orderProforma}
+              onChange={() => toggleNotifPref('orderProforma')}
+              className="accent-forest"
+            />
           </label>
           <label className="flex items-center justify-between cursor-pointer py-1 border-b border-hairline/60">
             <span>Cold-Chain Dispatch &amp; Live Transit Milestone Updates</span>
-            <input type="checkbox" defaultChecked className="accent-forest" />
+            <input
+              type="checkbox"
+              checked={notifPrefs.dispatchMilestones}
+              onChange={() => toggleNotifPref('dispatchMilestones')}
+              className="accent-forest"
+            />
           </label>
           <label className="flex items-center justify-between cursor-pointer py-1 border-b border-hairline/60">
             <span>Phytosanitary, Waybill &amp; Delivery Note Availability</span>
-            <input type="checkbox" defaultChecked className="accent-forest" />
+            <input
+              type="checkbox"
+              checked={notifPrefs.tradeDocs}
+              onChange={() => toggleNotifPref('tradeDocs')}
+              className="accent-forest"
+            />
           </label>
           <label className="flex items-center justify-between cursor-pointer py-1">
             <span>Deposit Confirmation &amp; Final Payment Receipts</span>
-            <input type="checkbox" defaultChecked className="accent-forest" />
+            <input
+              type="checkbox"
+              checked={notifPrefs.paymentReceipts}
+              onChange={() => toggleNotifPref('paymentReceipts')}
+              className="accent-forest"
+            />
           </label>
         </div>
       </div>

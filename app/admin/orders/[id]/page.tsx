@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { api } from '@/lib/api';
-import { Order } from '@/types';
+import { Order, PaymentTransaction } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import { OrderMessageThread } from '@/components/orders/OrderMessageThread';
 import { ColdChainTelemetryPanel } from '@/components/orders/ColdChainTelemetryPanel';
@@ -28,6 +28,7 @@ export default function AdminOrderDetailPage() {
     updateMilestone,
     updateLogistics,
     updatePayment,
+    updateOrderQuote,
     uploadDocument,
     removeDocument,
     syncFromBackend,
@@ -37,23 +38,28 @@ export default function AdminOrderDetailPage() {
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
+  const attemptedFetchIdRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     const existing = orders.find((o) => o.id === id);
     if (existing) {
       setFetchedOrder(existing);
-    } else {
-      setLoading(true);
-      api.orders
-        .get(id)
-        .then((o) => {
-          if (o && o.id) setFetchedOrder(o);
-        })
-        .catch(() => syncFromBackend())
-        .finally(() => setLoading(false));
+      return;
     }
-  }, [id, orders, syncFromBackend]);
+    if (attemptedFetchIdRef.current === id) return;
+    attemptedFetchIdRef.current = id;
+    setLoading(true);
+    api.orders
+      .get(id)
+      .then((o) => {
+        if (o && o.id) setFetchedOrder(o);
+      })
+      .catch(() => {
+        // Order not found or inaccessible; avoid infinite re-sync loop
+      })
+      .finally(() => setLoading(false));
+  }, [id, orders]);
 
   const order = fetchedOrder || orders.find((o) => o.id === id);
   const buyer = buyers.find((b) => b.id === order?.buyerId);
@@ -84,7 +90,20 @@ export default function AdminOrderDetailPage() {
   const [paymentDate, setPaymentDate] = useState('');
   const [paidAmountInput, setPaidAmountInput] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
+  const [quoteTotalInput, setQuoteTotalInput] = useState('');
+  const [quoteNoteInput, setQuoteNoteInput] = useState('');
+  const [savingQuote, setSavingQuote] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null);
+  const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
+  const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    api.payments
+      .listForOrder(id)
+      .then((list) => setTransactions(list))
+      .catch(() => {});
+  }, [id]);
 
   // Doc Upload State — strictly scoped to the buyer's 4-tier allowed document types
   const [docType, setDocType] = useState<DocumentType>(profile.defaultDocType);
@@ -416,7 +435,7 @@ export default function AdminOrderDetailPage() {
               Itemized Produce Schedule
             </h3>
             <span className="text-[12px] text-ink-secondary tabular-nums">
-              {order.lineItems.length} line{order.lineItems.length === 1 ? '' : 's'} · {profile.currency}
+              {order.lineItems.length} line{order.lineItems.length === 1 ? '' : 's'} · {order.currency || profile.currency}
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -452,12 +471,12 @@ export default function AdminOrderDetailPage() {
                     </td>
                     <td className="py-3 px-4 text-right tabular-nums text-ink-secondary">
                       {item.unitPrice !== null
-                        ? `${formatMoney(item.unitPrice, profile.currency)} / ${item.pricingUnit}`
+                        ? `${formatMoney(item.unitPrice, order.currency || profile.currency)} / ${item.pricingUnit}`
                         : 'Quote'}
                     </td>
                     <td className="py-3 px-6 text-right tabular-nums font-semibold text-ink">
                       {item.lineTotal !== null
-                        ? formatMoney(item.lineTotal, profile.currency)
+                        ? formatMoney(item.lineTotal, order.currency || profile.currency)
                         : 'Quote'}
                     </td>
                   </tr>
@@ -628,11 +647,18 @@ export default function AdminOrderDetailPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          removeDocument(d.id);
-                          showToast('Document removed.');
+                        onClick={async () => {
+                          try {
+                            await removeDocument(d.id);
+                            showToast('Document removed.');
+                          } catch (err: unknown) {
+                            showToast(
+                              err instanceof Error ? err.message : 'Unable to remove document.',
+                              'error'
+                            );
+                          }
                         }}
-                        className="text-red-700 text-[12.5px] hover:underline"
+                        className="text-red-700 text-[12.5px] hover:underline cursor-pointer"
                       >
                         Remove
                       </button>
@@ -803,6 +829,90 @@ export default function AdminOrderDetailPage() {
               )}
             </div>
 
+            {/* Paystack Online Transactions Audit Trail & Reconciliation */}
+            {transactions.length > 0 && (
+              <div className="mb-4 p-3 rounded bg-offwhite border border-hairline space-y-2 text-[12px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                    Paystack Transactions ({transactions.length})
+                  </span>
+                </div>
+                <div className="divide-y divide-hairline/70">
+                  {transactions.map((tx) => (
+                    <div key={tx.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ink tabular-nums">
+                          {formatMoney(tx.amountMajor, tx.currency)}
+                          {tx.channelDetail ? ` · ${tx.channelDetail}` : ''}
+                          {tx.mode === 'test' && (
+                            <span className="ml-1.5 text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-gold-soft text-[#7A5908]">
+                              Test
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] font-mono text-ink-secondary truncate">
+                          {tx.reference}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          status={
+                            tx.status === 'success'
+                              ? 'Paid in Full'
+                              : tx.status === 'failed'
+                              ? 'Rejected'
+                              : 'Pending'
+                          }
+                        >
+                          {tx.status === 'success' ? 'Verified' : tx.status}
+                        </Badge>
+                        {tx.status !== 'success' && (
+                          <button
+                            type="button"
+                            disabled={verifyingRef === tx.reference}
+                            onClick={async () => {
+                              setVerifyingRef(tx.reference);
+                              try {
+                                const res = await api.payments.verifyPaystack(tx.reference);
+                                setFetchedOrder(res.order);
+                                usePlatformStore.setState((state) => ({
+                                  orders: state.orders.map((o) =>
+                                    o.id === res.order.id ? res.order : o
+                                  ),
+                                }));
+                                setTransactions((prev) =>
+                                  prev.map((item) =>
+                                    item.reference === res.transaction.reference
+                                      ? res.transaction
+                                      : item
+                                  )
+                                );
+                                showToast(
+                                  res.verified
+                                    ? `Transaction ${tx.reference} verified and credited.`
+                                    : `Paystack status: ${res.status}.`
+                                );
+                              } catch (err: unknown) {
+                                showToast(
+                                  err instanceof Error ? err.message : 'Re-verification failed.',
+                                  'error'
+                                );
+                              } finally {
+                                setVerifyingRef(null);
+                              }
+                            }}
+                            className="text-[11.5px] font-medium text-forest hover:underline disabled:opacity-50 cursor-pointer"
+                          >
+                            {verifyingRef === tx.reference ? 'Checking...' : 'Re-verify'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handlePaymentSave} className="space-y-3.5">
               <div>
                 <label className="block text-[12px] font-medium text-ink-secondary mb-1">
@@ -874,6 +984,81 @@ export default function AdminOrderDetailPage() {
                   <>
                     <Save className="w-4 h-4" />
                     <span>Update Payment Record</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Set / Revise Authoritative Commercial Quote Total */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const parsedTotal = parseFloat(quoteTotalInput);
+                if (!Number.isFinite(parsedTotal) || parsedTotal <= 0) {
+                  showToast('Enter a valid positive quote amount.', 'error');
+                  return;
+                }
+                setSavingQuote(true);
+                try {
+                  const updated = await updateOrderQuote(order.id, {
+                    totalAmount: parsedTotal,
+                    note: quoteNoteInput.trim() || undefined,
+                    notifyBuyer: true,
+                  });
+                  setFetchedOrder(updated);
+                  setQuoteTotalInput('');
+                  setQuoteNoteInput('');
+                  showToast(`Order quote total set to ${updated.orderTotal}.`);
+                } catch (err: unknown) {
+                  showToast(
+                    err instanceof Error ? err.message : 'Unable to update order quote.',
+                    'error'
+                  );
+                } finally {
+                  setSavingQuote(false);
+                }
+              }}
+              className="mt-5 pt-5 border-t border-hairline space-y-3"
+            >
+              <div>
+                <h4 className="font-heading font-semibold text-[13.5px] text-ink">
+                  Set / Revise Quote Total ({order.currency || (isDomestic ? 'GHS' : 'USD')})
+                </h4>
+                <p className="text-[11.5px] text-ink-secondary mt-0.5">
+                  Issues an authoritative total for Proforma/Commercial invoices and updates balance due.
+                </p>
+              </div>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                placeholder={order.totalAmount ? String(order.totalAmount) : 'e.g. 14500.00'}
+                value={quoteTotalInput}
+                onChange={(e) => setQuoteTotalInput(e.target.value)}
+                className="input-field tabular-nums"
+              />
+              <input
+                type="text"
+                placeholder="Quote note (optional, e.g. Includes CIF Rotterdam freight)"
+                value={quoteNoteInput}
+                onChange={(e) => setQuoteNoteInput(e.target.value)}
+                className="input-field"
+              />
+              <button
+                type="submit"
+                disabled={savingQuote}
+                className="w-full bg-forest hover:bg-forest-dark text-white text-[13px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {savingQuote ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving Quote...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Publish Commercial Quote</span>
                   </>
                 )}
               </button>

@@ -18,22 +18,28 @@ export default function OrderConfirmationPage() {
   const [loading, setLoading] = useState(false);
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
 
+  const attemptedFetchIdRef = React.useRef<string | null>(null);
+
   useEffect(() => {
     if (!id) return;
     const existing = orders.find((o) => o.id === id);
     if (existing) {
       setFetchedOrder(existing);
-    } else {
-      setLoading(true);
-      api.orders
-        .get(id)
-        .then((o) => {
-          if (o && o.id) setFetchedOrder(o);
-        })
-        .catch(() => syncFromBackend())
-        .finally(() => setLoading(false));
+      return;
     }
-  }, [id, orders, syncFromBackend]);
+    if (attemptedFetchIdRef.current === id) return;
+    attemptedFetchIdRef.current = id;
+    setLoading(true);
+    api.orders
+      .get(id)
+      .then((o) => {
+        if (o && o.id) setFetchedOrder(o);
+      })
+      .catch(() => {
+        // Order not found or inaccessible; avoid infinite re-sync loop
+      })
+      .finally(() => setLoading(false));
+  }, [id, orders]);
 
   const order = fetchedOrder || orders.find((o) => o.id === id);
 
@@ -103,8 +109,8 @@ export default function OrderConfirmationPage() {
       </h2>
       <p className="text-[14px] text-ink-secondary mb-7 leading-relaxed max-w-[500px] mx-auto">
         {order.marketType === 'domestic'
-          ? 'Our logistics and packhouse operations team in Accra has logged your order. Your cold-chain road delivery schedule is being prepared.'
-          : 'Our export operations desk at the Port of Tema has logged your consignment order. A commercial proforma invoice will be issued within 24 business hours.'}
+          ? 'Our logistics and packhouse operations team in Kumasi has logged your order. Your cold-chain road delivery schedule is being prepared.'
+          : 'Our export operations desk in Kumasi has logged your consignment order. A commercial proforma invoice will be issued within 24 business hours.'}
       </p>
 
       <div className="bg-offwhite border border-hairline rounded p-5 text-left text-[13px] space-y-2.5 mb-7">
