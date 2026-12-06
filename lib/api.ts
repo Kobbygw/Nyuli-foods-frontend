@@ -3,7 +3,7 @@
  * Connects the Next.js frontend to the FastAPI / Supabase backend engine.
  */
 
-import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord, PaystackConfig, PaystackInitResult, PaymentTransaction, PaystackVerifyResult } from '@/types';
+import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord, PaystackConfig, PaystackInitResult, PaymentTransaction, PaystackVerifyResult, AuditLogEntry, AuditLogListResponse, AuditLogQueryParams } from '@/types';
 import { emitSessionExpired } from './auth';
 import {
   transformProduct,
@@ -848,6 +848,96 @@ export const api = {
             createdAt: t.created_at || '',
           }))
         : [];
+    },
+  },
+
+  // Immutable Admin Audit Logs (Read-Only)
+  auditLogs: {
+    list: async (params: AuditLogQueryParams = {}): Promise<AuditLogListResponse> => {
+      const qs = new URLSearchParams();
+      if (params.category && params.category !== 'all') qs.set('category', params.category);
+      if (params.severity && params.severity !== 'all') qs.set('severity', params.severity);
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.actor) qs.set('actor', params.actor);
+      if (params.resourceType && params.resourceType !== 'all') qs.set('resource_type', params.resourceType);
+      if (params.resourceId) qs.set('resource_id', params.resourceId);
+      if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+      if (params.dateFrom) qs.set('date_from', params.dateFrom);
+      if (params.dateTo) qs.set('date_to', params.dateTo);
+      if (params.page) qs.set('page', String(params.page));
+      if (params.pageSize) qs.set('page_size', String(params.pageSize));
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      const raw = await fetchAPI<any>(`/audit-logs${suffix}`);
+      const items: AuditLogEntry[] = Array.isArray(raw?.items)
+        ? raw.items.map((r: any) => ({
+            id: r.id,
+            createdAt: r.created_at || '',
+            actorId: r.actor_id ?? null,
+            actorEmail: r.actor_email || 'system',
+            actorName: r.actor_name || r.actor_email || 'System',
+            actorRole: r.actor_role || 'system',
+            category: r.category || 'system',
+            action: r.action || '',
+            severity: r.severity || 'info',
+            status: r.status || 'success',
+            resourceType: r.resource_type ?? null,
+            resourceId: r.resource_id ?? null,
+            resourceLabel: r.resource_label ?? null,
+            summary: r.summary || '',
+            changes: r.changes && typeof r.changes === 'object' ? r.changes : {},
+            ipAddress: r.ip_address ?? null,
+            userAgent: r.user_agent ?? null,
+          }))
+        : [];
+      return {
+        items,
+        total: Number(raw?.total || 0),
+        page: Number(raw?.page || 1),
+        pageSize: Number(raw?.page_size || 50),
+        totalPages: Number(raw?.total_pages || 1),
+      };
+    },
+    exportCsv: async (params: AuditLogQueryParams = {}): Promise<void> => {
+      const qs = new URLSearchParams();
+      if (params.category && params.category !== 'all') qs.set('category', params.category);
+      if (params.severity && params.severity !== 'all') qs.set('severity', params.severity);
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.actor) qs.set('actor', params.actor);
+      if (params.resourceType && params.resourceType !== 'all') qs.set('resource_type', params.resourceType);
+      if (params.resourceId) qs.set('resource_id', params.resourceId);
+      if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+      if (params.dateFrom) qs.set('date_from', params.dateFrom);
+      if (params.dateTo) qs.set('date_to', params.dateTo);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+
+      const headers = new Headers();
+      if (typeof window !== 'undefined') {
+        const token =
+          localStorage.getItem('nyuli_access_token') ||
+          document.cookie
+            .split('; ')
+            .find((row) => row.startsWith('nyuli_access_token='))
+            ?.split('=')[1];
+        if (token) headers.set('Authorization', `Bearer ${token}`);
+      }
+
+      const res = await fetch(`${API_BASE_URL}/audit-logs/export${suffix}`, {
+        method: 'GET',
+        headers,
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        throw new Error('Failed to export audit logs CSV.');
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `nyuli-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
     },
   },
 };

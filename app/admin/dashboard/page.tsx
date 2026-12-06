@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { Badge } from '@/components/ui/Badge';
+import { OrderProductSummary } from '@/components/orders/OrderProductSummary';
 import { api } from '@/lib/api';
 import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Inquiry, MarketType, Order, Buyer } from '@/types';
@@ -752,10 +753,11 @@ export default function AdminDashboardPage() {
                       </div>
                       <div>
                         <p className="font-semibold text-ink text-[14px]">{o.buyerCompany}</p>
-                        <p className="text-[12px] text-ink-secondary mt-0.5">
-                          {o.product} &bull;{' '}
-                          <span className="tabular-nums font-medium text-ink">{o.quantity}</span>
-                        </p>
+                        <div className="text-[12px] text-ink-secondary mt-0.5 flex items-center gap-1.5 min-w-0">
+                          <OrderProductSummary order={o} className="min-w-0" />
+                          <span className="shrink-0">&bull;</span>
+                          <span className="tabular-nums font-medium text-ink shrink-0">{o.quantity}</span>
+                        </div>
                       </div>
                       <div className="flex items-center justify-between text-[11.5px] pt-1 border-t border-hairline/60">
                         <span className="text-ink-secondary truncate max-w-[200px]">
@@ -798,8 +800,8 @@ export default function AdminDashboardPage() {
                           <td className="py-3 px-4 text-ink font-medium truncate max-w-[140px]">
                             {o.buyerCompany}
                           </td>
-                          <td className="py-3 px-4 text-ink-secondary truncate max-w-[150px]">
-                            {o.product}
+                          <td className="py-3 px-4 text-ink-secondary max-w-[200px]">
+                            <OrderProductSummary order={o} />
                           </td>
                           <td className="py-3 px-4 text-ink-secondary whitespace-nowrap tabular-nums">
                             {o.quantity}

@@ -34,6 +34,7 @@ export default function AdminPortalLayout({
     if (path.startsWith('/admin/buyers/')) return 'Buyer Profile & KYC';
     if (path === '/admin/buyers') return 'Buyer Directory';
     if (path === '/admin/content') return 'Corporate Content Manager';
+    if (path === '/admin/audit-logs') return 'Audit Logs';
     if (path === '/admin/settings') return 'Trade Desk & Admin Settings';
     if (path === '/admin/notifications') return 'Admin Alert Center';
     return 'Admin Operations';
@@ -55,6 +56,7 @@ export default function AdminPortalLayout({
       return [...crumbs, { label: 'Buyers', href: '/admin/buyers' }, { label: 'Review' }];
     }
     if (path === '/admin/content') return [...crumbs, { label: 'Content Manager' }];
+    if (path === '/admin/audit-logs') return [...crumbs, { label: 'Audit Logs' }];
     if (path === '/admin/settings') return [...crumbs, { label: 'Settings' }];
     return crumbs;
   };

@@ -19,6 +19,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  ScrollText,
 } from 'lucide-react';
 
 interface NavItem {
@@ -95,6 +96,7 @@ export function Sidebar() {
       section: 'Website & System',
       items: [
         { label: 'Content Management', href: '/admin/content', icon: Globe },
+        { label: 'Audit Logs', href: '/admin/audit-logs', icon: ScrollText },
         { label: 'Settings', href: '/admin/settings', icon: Settings },
       ],
     },

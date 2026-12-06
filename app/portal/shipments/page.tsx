@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { getBuyerCapabilities, resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
+import { OrderProductSummary } from '@/components/orders/OrderProductSummary';
 import { useToast } from '@/components/ui/Toast';
 import { ArrowRight, Truck, RefreshCw } from 'lucide-react';
 
@@ -109,7 +110,9 @@ export default function BuyerShipmentsPage() {
                   </div>
 
                   <div>
-                    <p className="font-medium text-ink text-[14.5px]">{o.product}</p>
+                    <div className="font-medium text-ink text-[14.5px]">
+                      <OrderProductSummary order={o} />
+                    </div>
                     <p className="text-[12px] text-ink-secondary mt-0.5">
                       {p.carrierLabel}:{' '}
                       <span className="font-medium text-ink">
@@ -178,7 +181,9 @@ export default function BuyerShipmentsPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-ink">{o.product}</td>
+                      <td className="py-3.5 px-4 text-ink max-w-[240px]">
+                        <OrderProductSummary order={o} />
+                      </td>
                       <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap tabular-nums">
                         {o.quantity}
                       </td>

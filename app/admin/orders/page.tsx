@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
+import { OrderProductSummary } from '@/components/orders/OrderProductSummary';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import {
@@ -577,9 +578,11 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
 
                 <div>
                   <p className="font-semibold text-ink text-[14.5px]">{o.buyerCompany}</p>
-                  <p className="text-[12.5px] text-ink-secondary mt-0.5">
-                    {o.product} &bull; <strong className="text-ink font-medium tabular-nums">{o.quantity}</strong>
-                  </p>
+                  <div className="text-[12.5px] text-ink-secondary mt-0.5 flex items-center gap-1.5 min-w-0">
+                    <OrderProductSummary order={o} className="min-w-0" />
+                    <span className="shrink-0">&bull;</span>
+                    <strong className="text-ink font-medium tabular-nums shrink-0">{o.quantity}</strong>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between text-[12px] pt-1 border-t border-hairline/60">
@@ -665,9 +668,9 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                     </td>
 
                     {/* Produce Specification */}
-                    <td className="py-3.5 px-4">
-                      <div className="font-medium text-ink truncate max-w-[170px]">
-                        {o.product}
+                    <td className="py-3.5 px-4 max-w-[220px]">
+                      <div className="font-medium text-ink">
+                        <OrderProductSummary order={o} />
                       </div>
                       <div className="text-[11px] text-ink-secondary">
                         {rowProfile.tierLabel}

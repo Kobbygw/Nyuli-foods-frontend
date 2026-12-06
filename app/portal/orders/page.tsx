@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
+import { OrderProductSummary } from '@/components/orders/OrderProductSummary';
 import {
   getBuyerCapabilities,
   resolveOrderFulfillment,
@@ -101,7 +102,9 @@ export default function BuyerOrdersPage() {
                   </div>
 
                   <div>
-                    <p className="font-medium text-ink text-[14.5px]">{o.product}</p>
+                    <div className="font-medium text-ink text-[14.5px]">
+                      <OrderProductSummary order={o} />
+                    </div>
                     <p className="text-[12px] text-ink-secondary mt-0.5">
                       Volume: <span className="font-medium text-ink tabular-nums">{o.quantity}</span>
                       {o.orderTotal && (
@@ -175,7 +178,9 @@ export default function BuyerOrdersPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-ink">{o.product}</td>
+                      <td className="py-3.5 px-4 text-ink max-w-[260px]">
+                        <OrderProductSummary order={o} />
+                      </td>
                       <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap tabular-nums">
                         {o.quantity}
                       </td>

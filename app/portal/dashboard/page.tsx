@@ -4,6 +4,10 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
+import {
+  OrderProductSummary,
+  getOrderProductDisplay,
+} from '@/components/orders/OrderProductSummary';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { getBuyerCapabilities, resolveOrderFulfillment } from '@/lib/buyer-capabilities';
@@ -291,8 +295,20 @@ export default function BuyerDashboardPage() {
                       )}
                     </div>
 
-                    <h3 className="font-heading font-semibold text-[19px] sm:text-[20px] text-ink">
-                      {spotlight.id} &bull; {spotlight.product} ({spotlight.quantity})
+                    <h3 className="font-heading font-semibold text-[19px] sm:text-[20px] text-ink flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span>{spotlight.id}</span>
+                      <span className="text-ink-muted">&bull;</span>
+                      <span>
+                        {(() => {
+                          const display = getOrderProductDisplay(spotlight);
+                          return display.extraCount > 0
+                            ? `${display.primary} + ${display.extraCount} more`
+                            : display.primary;
+                        })()}
+                      </span>
+                      <span className="text-[14px] font-normal text-ink-secondary">
+                        ({spotlight.quantity})
+                      </span>
                     </h3>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-secondary pt-0.5">
@@ -437,7 +453,9 @@ export default function BuyerDashboardPage() {
                       <Badge status={o.statusLabel} />
                     </div>
                     <div>
-                      <p className="font-medium text-ink text-[14px]">{o.product}</p>
+                      <div className="font-medium text-ink text-[14px]">
+                        <OrderProductSummary order={o} />
+                      </div>
                       <p className="text-[12px] text-ink-secondary mt-0.5">
                         Volume: <span className="tabular-nums font-medium text-ink">{o.quantity}</span>{' '}
                         &bull; Destination: <span className="text-ink">{o.destination}</span>
@@ -473,7 +491,9 @@ export default function BuyerDashboardPage() {
                         <td className="py-3.5 px-4 font-medium text-forest whitespace-nowrap">
                           {o.id}
                         </td>
-                        <td className="py-3.5 px-4 text-ink font-medium">{o.product}</td>
+                        <td className="py-3.5 px-4 text-ink font-medium max-w-[230px]">
+                          <OrderProductSummary order={o} />
+                        </td>
                         <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap tabular-nums">
                           {o.quantity}
                         </td>

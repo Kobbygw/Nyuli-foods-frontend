@@ -466,3 +466,56 @@ export interface PaystackVerifyResult {
   transaction: PaymentTransaction;
   order: Order;
 }
+
+export type AuditSeverity = 'info' | 'warning' | 'critical';
+export type AuditCategory =
+  | 'auth'
+  | 'orders'
+  | 'payments'
+  | 'buyers'
+  | 'products'
+  | 'documents'
+  | 'content'
+  | 'system';
+
+export interface AuditLogEntry {
+  id: string;
+  createdAt: string;
+  actorId?: string | null;
+  actorEmail: string;
+  actorName: string;
+  actorRole: string;
+  category: AuditCategory | string;
+  action: string;
+  severity: AuditSeverity | string;
+  status: 'success' | 'failed' | string;
+  resourceType?: string | null;
+  resourceId?: string | null;
+  resourceLabel?: string | null;
+  summary: string;
+  changes: Record<string, any>;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
+
+export interface AuditLogListResponse {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface AuditLogQueryParams {
+  category?: string;
+  severity?: string;
+  status?: string;
+  actor?: string;
+  resourceType?: string;
+  resourceId?: string;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+}
