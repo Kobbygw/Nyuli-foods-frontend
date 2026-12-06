@@ -141,6 +141,8 @@ interface PlatformStore {
   resetSiteSection: (key: string) => Promise<any>;
 
   // Live Backend Synchronization (deduplicated)
+  hasSynced: boolean;
+  isSyncing: boolean;
   syncFromBackend: (force?: boolean) => Promise<void>;
 }
 
@@ -151,6 +153,7 @@ export const usePlatformStore = create<PlatformStore>()(
       user: emptyUser,
       setUser: (user) => set({ user }),
       logout: () => {
+        _activeSyncPromise = null;
         _lastSyncAt = 0;
         _lastSyncToken = '';
         set({
@@ -161,6 +164,8 @@ export const usePlatformStore = create<PlatformStore>()(
           documents: [],
           notifications: [],
           adminActivity: [],
+          hasSynced: false,
+          isSyncing: false,
         });
       },
 
@@ -600,24 +605,32 @@ export const usePlatformStore = create<PlatformStore>()(
       },
 
       // Live Backend Synchronization (deduplicated with short cooldown unless forced)
+      hasSynced: false,
+      isSyncing: false,
       syncFromBackend: async (force = false) => {
         const token = _getCurrentToken();
         const now = Date.now();
+        const tokenChanged = token !== _lastSyncToken;
 
         // Reuse in-flight sync if token hasn't changed and caller isn't forcing
-        if (_activeSyncPromise && !force && token === _lastSyncToken) {
+        if (_activeSyncPromise && !force && !tokenChanged) {
           return _activeSyncPromise;
         }
         // Skip duplicate sync storms within cooldown window for the same auth token
-        if (
-          !force &&
-          token === _lastSyncToken &&
-          now - _lastSyncAt < SYNC_COOLDOWN_MS
-        ) {
+        if (!force && !tokenChanged && now - _lastSyncAt < SYNC_COOLDOWN_MS) {
+          if (!get().hasSynced) {
+            set({ hasSynced: true });
+          }
           return;
         }
 
         _lastSyncToken = token;
+        if (tokenChanged) {
+          set({ hasSynced: false, isSyncing: true });
+        } else {
+          set({ isSyncing: true });
+        }
+
         const runSync = (async () => {
           try {
             const [backendProducts, backendMethods, backendContent] = await Promise.allSettled([
@@ -665,6 +678,7 @@ export const usePlatformStore = create<PlatformStore>()(
             // Gracefully continue if backend is temporarily unreachable
           } finally {
             _activeSyncPromise = null;
+            set({ isSyncing: false, hasSynced: true });
           }
         })();
 

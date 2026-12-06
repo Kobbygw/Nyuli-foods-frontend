@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { Topbar } from '@/components/shell/Topbar';
 import { MobileDrawer } from '@/components/shell/MobileDrawer';
 import { ToastProvider } from '@/components/ui/Toast';
 import { SessionGuard } from '@/components/ui/SessionGuard';
 import { EmailVerificationBanner } from '@/components/ui/EmailVerificationBanner';
+import { PortalLoader } from '@/components/ui/PortalLoader';
 import { usePathname } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -18,7 +19,11 @@ export default function BuyerPortalLayout({
 }) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const pathname = usePathname();
-  const { sidebarCollapsed } = usePlatformStore();
+  const { sidebarCollapsed, hasSynced, syncFromBackend } = usePlatformStore();
+
+  useEffect(() => {
+    void syncFromBackend();
+  }, [syncFromBackend]);
 
   const getPageTitle = (path: string): string => {
     if (path === '/portal/dashboard') return 'Dashboard';
@@ -77,8 +82,14 @@ export default function BuyerPortalLayout({
             onOpenMobileMenu={() => setMobileDrawerOpen(true)}
           />
           <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto overflow-x-clip">
-            <EmailVerificationBanner />
-            {children}
+            {hasSynced ? (
+              <>
+                <EmailVerificationBanner />
+                {children}
+              </>
+            ) : (
+              <PortalLoader />
+            )}
           </main>
         </div>
       </div>
