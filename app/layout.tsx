@@ -48,9 +48,6 @@ export const metadata: Metadata = {
   authors: [{ name: SITE_NAME, url: SITE_URL }],
   creator: SITE_NAME,
   publisher: SITE_NAME,
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     type: 'website',
     locale: 'en_US',
@@ -88,13 +85,17 @@ export const metadata: Metadata = {
 
 const organizationJsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'Organization',
+  '@type': ['Organization', 'LocalBusiness'],
   name: SITE_NAME,
+  alternateName: 'NYULI Foods Limited',
   url: SITE_URL,
   logo: `${SITE_URL}/icon-512.png`,
+  image: `${SITE_URL}/opengraph-image`,
   description: DEFAULT_SEO_DESCRIPTION,
   email: 'sales@nyulifoods.com',
   telephone: '+233 24 450 2917',
+  priceRange: '$$',
+  areaServed: ['Ghana', 'United Kingdom', 'Europe', 'North America'],
   address: {
     '@type': 'PostalAddress',
     streetAddress: 'Plot 54, Aburaso — Gyabeng Street',

@@ -159,9 +159,21 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  const res = NextResponse.next();
+  res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return res;
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/portal/:path*', '/login', '/register'],
+  matcher: [
+    '/admin/:path*',
+    '/portal/:path*',
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/reset-password',
+    '/verify-email',
+    '/invite/:path*',
+    '/pending-approval',
+  ],
 };

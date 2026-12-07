@@ -39,13 +39,40 @@ export interface PublicProductDTO {
   published_public?: boolean;
 }
 
+export type PublicProductFetchResult =
+  | { status: 'ok'; product: PublicProductDTO }
+  | { status: 'not_found' }
+  | { status: 'transient_error' };
+
+async function fetchWithColdStartRetry(
+  url: string,
+  revalidateSeconds = 300,
+  attempts = 2
+): Promise<Response | null> {
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const res = await fetch(url, {
+        next: { revalidate: revalidateSeconds },
+        signal: AbortSignal.timeout(15000),
+      });
+      // Do not retry client errors (e.g. genuine 404); retry 5xx cold-start blips
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
+        return res;
+      }
+    } catch {
+      // Timeout or transient network failure during backend cold start
+    }
+    if (i < attempts - 1) {
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  return null;
+}
+
 export async function fetchPublicProductsForSEO(): Promise<PublicProductDTO[]> {
+  const res = await fetchWithColdStartRetry(`${API_V1_URL}/products?public_only=true`, 300, 2);
+  if (!res || !res.ok) return [];
   try {
-    const res = await fetch(`${API_V1_URL}/products?public_only=true`, {
-      next: { revalidate: 300 },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data) ? data : [];
   } catch {
@@ -53,19 +80,35 @@ export async function fetchPublicProductsForSEO(): Promise<PublicProductDTO[]> {
   }
 }
 
+export async function fetchPublicProductSEO(id: string): Promise<PublicProductFetchResult> {
+  const res = await fetchWithColdStartRetry(
+    `${API_V1_URL}/products/${encodeURIComponent(id)}`,
+    300,
+    2
+  );
+  if (!res) {
+    return { status: 'transient_error' };
+  }
+  if (res.status === 404 || res.status === 410) {
+    return { status: 'not_found' };
+  }
+  if (!res.ok) {
+    return { status: 'transient_error' };
+  }
+  try {
+    const data = (await res.json()) as PublicProductDTO | null;
+    if (!data || data.published_public === false) {
+      return { status: 'not_found' };
+    }
+    return { status: 'ok', product: data };
+  } catch {
+    return { status: 'transient_error' };
+  }
+}
+
 export async function fetchPublicProductById(
   id: string
 ): Promise<PublicProductDTO | null> {
-  try {
-    const res = await fetch(`${API_V1_URL}/products/${encodeURIComponent(id)}`, {
-      next: { revalidate: 300 },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data || data.published_public === false) return null;
-    return data;
-  } catch {
-    return null;
-  }
+  const res = await fetchPublicProductSEO(id);
+  return res.status === 'ok' ? res.product : null;
 }

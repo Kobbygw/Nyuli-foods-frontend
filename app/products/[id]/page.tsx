@@ -8,7 +8,7 @@ import { ProductQuoteButton } from '@/components/public/ProductQuoteButton';
 import { ProductAddToCartButton } from '@/components/public/ProductAddToCartButton';
 import { SpecSheetDownloadButton } from '@/components/public/SpecSheetDownloadButton';
 import { Badge } from '@/components/ui/Badge';
-import { SITE_NAME, SITE_URL, fetchPublicProductById } from '@/lib/seo';
+import { SITE_NAME, SITE_URL, fetchPublicProductSEO } from '@/lib/seo';
 import { resolveImageUrl } from '@/lib/transformers';
 import { formatMoney } from '@/lib/pricing';
 import { ArrowLeft, Package, ShieldCheck, Snowflake, Layers, Box } from 'lucide-react';
@@ -19,14 +19,25 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
-  const product = await fetchPublicProductById(id);
+  const result = await fetchPublicProductSEO(id);
 
-  if (!product) {
+  if (result.status === 'not_found') {
     return {
       title: 'Product Not Found',
       robots: { index: false, follow: false },
     };
   }
+
+  if (result.status === 'transient_error') {
+    return {
+      title: 'Product Specifications',
+      alternates: {
+        canonical: `/products/${encodeURIComponent(id)}`,
+      },
+    };
+  }
+
+  const product = result.product;
 
   const description =
     product.short_desc ||
@@ -58,11 +69,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 async function ProductDetailContent({ id }: { id: string }) {
-  const product = await fetchPublicProductById(id);
+  const result = await fetchPublicProductSEO(id);
 
-  if (!product) {
+  if (result.status === 'not_found') {
     notFound();
   }
+
+  if (result.status === 'transient_error') {
+    throw new Error('NYULI product catalog service is temporarily waking up. Please refresh shortly.');
+  }
+
+  const product = result.product;
 
   const primaryImage = resolveImageUrl(product.image);
   const availabilityUrl =

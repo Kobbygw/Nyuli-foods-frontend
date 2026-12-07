@@ -14,7 +14,7 @@ export const DEFAULT_HERO_CONTENT: HeroContent = {
   description:
     'Processed and cold-chained at origin in Ghana. Delivering premium produce to domestic businesses and international importers.',
   primaryCtaText: 'Order for Delivery in Ghana',
-  primaryCtaLink: '/portal/catalog',
+  primaryCtaLink: '/products',
   secondaryCtaText: 'Request International Export',
   secondaryCtaLink: '#export-inquiry',
   highlights: [
