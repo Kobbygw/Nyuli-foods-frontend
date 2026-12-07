@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { SpecSheetDownloadButton } from '@/components/public/SpecSheetDownloadButton';
+import { isProductOutOfStock } from '@/lib/utils';
 import { CurrencyType, Product } from '@/types';
 import { formatProductRateSummary, formatPublicProductPricing } from '@/lib/pricing';
 import {
@@ -256,14 +257,24 @@ export function ProduceDetailModal({
           <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-wrap">
             {isBuyerPortal ? (
               <>
-                <button
-                  type="button"
-                  onClick={handleAdd}
-                  className="flex-1 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium py-2.5 px-4 rounded-xl transition-colors inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-                >
-                  <ShoppingCart className="w-4 h-4" />
-                  <span>Add to Order Cart</span>
-                </button>
+                {isProductOutOfStock(activeProduct) ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="flex-1 bg-offwhite border border-hairline text-ink-muted text-[13px] font-medium py-2.5 px-4 rounded-xl inline-flex items-center justify-center gap-2 cursor-not-allowed"
+                  >
+                    <span>Currently Out of Stock</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleAdd}
+                    className="flex-1 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium py-2.5 px-4 rounded-xl transition-colors inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  >
+                    <ShoppingCart className="w-4 h-4" />
+                    <span>Add to Order Cart</span>
+                  </button>
+                )}
                 <SpecSheetDownloadButton
                   productId={activeProduct.id}
                   productName={activeProduct.name}

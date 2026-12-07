@@ -2,18 +2,19 @@
 
 import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
-import { formatProductRateSummary } from '@/lib/pricing';
+import { calculateProductLine, formatMoney, formatProductRateSummary } from '@/lib/pricing';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
 import { Product } from '@/types';
-import { cn } from '@/lib/utils';
-import { Filter, Search, X, Check, Eye, Package } from 'lucide-react';
+import { cn, isProductOutOfStock } from '@/lib/utils';
+import { Filter, Search, X, Check, Eye, Package, LayoutGrid, Table2, ShoppingCart } from 'lucide-react';
 
 function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
+  const router = useRouter();
   const { products, buyers, user, addToCartWithQty, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
@@ -32,6 +33,37 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
   const [packaging, setPackaging] = useState('ALL');
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
   const [mobileFiltersExpanded, setMobileFiltersExpanded] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'bulk'>('grid');
+  const [bulkQtys, setBulkQtys] = useState<Record<string, number>>({});
+
+  const selectedBulkItems = useMemo(() => {
+    return Object.entries(bulkQtys)
+      .filter(([, qty]) => qty > 0)
+      .map(([productId, qty]) => {
+        const prod = products.find((p) => p.id === productId);
+        return prod && !isProductOutOfStock(prod) ? { prod, qty } : null;
+      })
+      .filter((entry): entry is { prod: Product; qty: number } => entry !== null);
+  }, [bulkQtys, products]);
+
+  const totalBulkCartons = selectedBulkItems.reduce((sum, entry) => sum + entry.qty, 0);
+
+  const handleBulkAddToCart = (goToCheckout: boolean) => {
+    if (selectedBulkItems.length === 0) {
+      showToast('Enter carton quantities for at least one in-stock product.', 'error');
+      return;
+    }
+    for (const { prod, qty } of selectedBulkItems) {
+      addToCartWithQty(prod.id, qty, prod.packaging);
+    }
+    showToast(
+      `Added ${selectedBulkItems.length} product${selectedBulkItems.length === 1 ? '' : 's'} (${totalBulkCartons} cartons) to your Order Cart.`
+    );
+    setBulkQtys({});
+    if (goToCheckout) {
+      router.push('/portal/checkout');
+    }
+  };
 
   const buyerProducts = useMemo(
     () => products.filter((p) => p.publishedBuyer ?? true),
@@ -95,9 +127,41 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
               : 'Browse commercial export produce priced in USD with bulk container tiers and full phytosanitary compliance.'}
           </p>
         </div>
-        <div className="text-[12.5px] text-ink-muted">
-          Showing <strong className="text-ink font-semibold">{filteredProducts.length}</strong> of{' '}
-          {buyerProducts.length} verified products
+        <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+          {caps.canAccessWholesalePricing && (
+            <div className="inline-flex items-center bg-white border border-hairline rounded p-0.5 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[12px] font-medium transition-colors cursor-pointer',
+                  viewMode === 'grid'
+                    ? 'bg-forest text-white'
+                    : 'text-ink-secondary hover:text-ink'
+                )}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Catalog Grid</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('bulk')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[12px] font-medium transition-colors cursor-pointer',
+                  viewMode === 'bulk'
+                    ? 'bg-forest text-white'
+                    : 'text-ink-secondary hover:text-ink'
+                )}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Quick Bulk Order</span>
+              </button>
+            </div>
+          )}
+          <div className="text-[12.5px] text-ink-muted">
+            Showing <strong className="text-ink font-semibold">{filteredProducts.length}</strong> of{' '}
+            {buyerProducts.length} verified products
+          </div>
         </div>
       </div>
 
@@ -415,6 +479,158 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
                 Clear Filters
               </button>
             </div>
+          ) : viewMode === 'bulk' && caps.canAccessWholesalePricing ? (
+            <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
+              <div className="px-5 py-3.5 border-b border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-offwhite/60">
+                <div>
+                  <h3 className="font-heading font-semibold text-[15px] text-ink">
+                    Quick Bulk Order Sheet
+                  </h3>
+                  <p className="text-[12px] text-ink-secondary">
+                    Enter carton quantities across multiple products and add them to your order in one step. Wholesale tiers apply automatically.
+                  </p>
+                </div>
+                {selectedBulkItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setBulkQtys({})}
+                    className="text-[12px] font-medium text-ink-secondary hover:text-forest self-start sm:self-auto cursor-pointer"
+                  >
+                    Clear quantities
+                  </button>
+                )}
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[13px]">
+                  <thead>
+                    <tr className="bg-offwhite border-b border-hairline text-[11px] uppercase tracking-wider text-ink-secondary">
+                      <th className="py-3 px-4 font-semibold">Produce</th>
+                      <th className="py-3 px-3 font-semibold whitespace-nowrap">Availability</th>
+                      <th className="py-3 px-3 font-semibold whitespace-nowrap">Rate ({caps.currency})</th>
+                      <th className="py-3 px-3 font-semibold whitespace-nowrap">Cartons</th>
+                      <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Est. Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline">
+                    {filteredProducts.map((p) => {
+                      const outOfStock = isProductOutOfStock(p);
+                      const qty = bulkQtys[p.id] || 0;
+                      const rate = formatProductRateSummary(p, caps.currency, true);
+                      const lineCalc =
+                        qty > 0
+                          ? calculateProductLine(p, qty, caps.currency, true)
+                          : null;
+
+                      return (
+                        <tr
+                          key={p.id}
+                          className={cn(
+                            'transition-colors',
+                            outOfStock ? 'bg-offwhite/40 opacity-65' : 'hover:bg-offwhite/50'
+                          )}
+                        >
+                          <td className="py-3 px-4">
+                            <button
+                              type="button"
+                              onClick={() => setInspectProduct(p)}
+                              className="text-left font-medium text-ink hover:text-forest cursor-pointer"
+                            >
+                              {p.name}
+                            </button>
+                            <div className="text-[11.5px] text-ink-secondary">
+                              {p.category} &middot; {p.packaging}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <Badge status={p.availability} />
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                            <div className="font-medium text-ink">
+                              {rate.cartonRateLabel || rate.unitRateLabel || 'Quote on Proforma'}
+                            </div>
+                            {rate.wholesaleLabel && (
+                              <div className="text-[11px] text-forest">
+                                Bulk: {rate.wholesaleLabel}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            {outOfStock ? (
+                              <span className="text-[12px] text-ink-muted">Unavailable</span>
+                            ) : (
+                              <input
+                                type="number"
+                                min={0}
+                                step={caps.cartonStep}
+                                value={qty === 0 ? '' : qty}
+                                placeholder="0"
+                                onChange={(e) => {
+                                  const next = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                                  setBulkQtys((prev) => ({ ...prev, [p.id]: next }));
+                                }}
+                                className="input-field w-24 text-center tabular-nums font-medium py-1.5 text-[13px]"
+                              />
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap tabular-nums">
+                            {lineCalc && lineCalc.lineTotal !== null ? (
+                              <div>
+                                <span className="font-semibold text-ink">
+                                  {formatMoney(lineCalc.lineTotal, caps.currency)}
+                                </span>
+                                {lineCalc.tierApplied === 'wholesale' && (
+                                  <span className="block text-[10.5px] font-semibold text-forest">
+                                    Wholesale applied
+                                  </span>
+                                )}
+                              </div>
+                            ) : qty > 0 ? (
+                              <span className="text-[12px] text-ink-secondary">Quote on Proforma</span>
+                            ) : (
+                              <span className="text-ink-muted">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="px-5 py-3.5 bg-offwhite/80 border-t border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-[13px] text-ink-secondary tabular-nums">
+                  {selectedBulkItems.length > 0 ? (
+                    <>
+                      <strong className="text-ink font-semibold">{selectedBulkItems.length}</strong>{' '}
+                      product{selectedBulkItems.length === 1 ? '' : 's'} &middot;{' '}
+                      <strong className="text-ink font-semibold">{totalBulkCartons}</strong> cartons selected
+                    </>
+                  ) : (
+                    'Enter quantities above to build a multi-item wholesale order.'
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={selectedBulkItems.length === 0}
+                    onClick={() => handleBulkAddToCart(false)}
+                    className="inline-flex items-center gap-1.5 border border-forest text-forest hover:bg-sage/40 text-[13px] font-medium px-4 py-2 rounded transition-colors disabled:opacity-40 cursor-pointer"
+                  >
+                    <ShoppingCart className="w-3.5 h-3.5" />
+                    <span>Add Selected to Cart</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedBulkItems.length === 0}
+                    onClick={() => handleBulkAddToCart(true)}
+                    className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors disabled:opacity-40 cursor-pointer"
+                  >
+                    <span>Add &amp; Checkout</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {filteredProducts.map((p) => (
@@ -490,9 +706,14 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
                           e.stopPropagation();
                           setInspectProduct(p);
                         }}
-                        className="w-full bg-forest hover:bg-forest-dark text-white text-[12.5px] font-medium py-2 rounded transition-colors text-center shadow-xs cursor-pointer"
+                        className={cn(
+                          'w-full text-[12.5px] font-medium py-2 rounded transition-colors text-center cursor-pointer',
+                          isProductOutOfStock(p)
+                            ? 'bg-offwhite border border-hairline text-ink-secondary hover:text-ink'
+                            : 'bg-forest hover:bg-forest-dark text-white shadow-xs'
+                        )}
                       >
-                        View Full Size &amp; Specs
+                        {isProductOutOfStock(p) ? 'Out of Stock · View Specs' : 'View Full Size & Specs'}
                       </button>
                     </div>
                   </div>
@@ -512,6 +733,10 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
         currency={caps.currency}
         allowWholesale={caps.canAccessWholesalePricing}
         onAddToCart={(prod) => {
+          if (isProductOutOfStock(prod)) {
+            showToast(`${prod.name} is currently out of stock and cannot be ordered.`, 'error');
+            return;
+          }
           addToCartWithQty(prod.id, caps.defaultCartonQty, prod.packaging);
           showToast(
             `Added ${caps.defaultCartonQty} carton${caps.defaultCartonQty === 1 ? '' : 's'} of ${prod.name} to your Order Cart.`

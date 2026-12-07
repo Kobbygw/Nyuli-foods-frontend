@@ -23,7 +23,10 @@ import {
   Plane,
   Save,
   ArrowUpRight,
+  Plus,
+  Trash2,
 } from 'lucide-react';
+import { DeliveryBranch } from '@/types';
 
 export default function BuyerSettingsPage() {
   const { user, buyers, updateBuyerProfile, syncFromBackend } = usePlatformStore();
@@ -135,6 +138,18 @@ export default function BuyerSettingsPage() {
   const [phone, setPhone] = useState(buyer?.phone || '');
   const [country, setCountry] = useState(buyer?.country || '');
   const [website, setWebsite] = useState(buyer?.website || '');
+  const [taxId, setTaxId] = useState(buyer?.taxId || '');
+  const [businessRegNo, setBusinessRegNo] = useState(buyer?.businessRegNo || '');
+
+  // Saved Delivery Branches State (Ghana Wholesale Company)
+  const [branches, setBranches] = useState<DeliveryBranch[]>(buyer?.deliveryBranches || []);
+  const [savingBranch, setSavingBranch] = useState(false);
+  const [branchLabel, setBranchLabel] = useState('');
+  const [branchRegion, setBranchRegion] = useState<string>(GHANA_REGIONS[0]);
+  const [branchCity, setBranchCity] = useState('');
+  const [branchGps, setBranchGps] = useState('');
+  const [branchContact, setBranchContact] = useState('');
+  const [branchPhone, setBranchPhone] = useState('');
 
   // Fulfillment & Logistics State
   const [port, setPort] = useState(buyer?.port || '');
@@ -151,6 +166,9 @@ export default function BuyerSettingsPage() {
       setPhone(buyer.phone || '');
       setCountry(buyer.country || '');
       setWebsite(buyer.website || '');
+      setTaxId(buyer.taxId || '');
+      setBusinessRegNo(buyer.businessRegNo || '');
+      setBranches(buyer.deliveryBranches || []);
       setPort(buyer.port || '');
       setRegion(buyer.region || '');
       setCity(buyer.city || '');
@@ -169,6 +187,8 @@ export default function BuyerSettingsPage() {
         phone,
         country,
         website: isIndividual ? '' : website,
+        taxId: isIndividual ? '' : taxId.trim(),
+        businessRegNo: isIndividual ? '' : businessRegNo.trim(),
       });
       showToast(isIndividual ? 'Personal profile updated successfully.' : 'Company profile updated successfully.');
     } catch (err: any) {
@@ -176,6 +196,57 @@ export default function BuyerSettingsPage() {
     } finally {
       setSavingProfile(false);
     }
+  };
+
+  const persistBranches = async (nextBranches: DeliveryBranch[], successMsg: string) => {
+    if (!buyer) return;
+    setSavingBranch(true);
+    try {
+      await updateBuyerProfile(buyer.id, { deliveryBranches: nextBranches });
+      setBranches(nextBranches);
+      showToast(successMsg);
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to update delivery branches.', 'error');
+    } finally {
+      setSavingBranch(false);
+    }
+  };
+
+  const handleAddBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!branchLabel.trim() || !branchCity.trim()) {
+      showToast('Enter both a branch name and city.', 'error');
+      return;
+    }
+    const newBranch: DeliveryBranch = {
+      id: `br-${Date.now().toString(36)}`,
+      label: branchLabel.trim(),
+      region: branchRegion,
+      city: branchCity.trim(),
+      digitalAddress: branchGps.trim(),
+      contactName: branchContact.trim() || contact,
+      contactPhone: branchPhone.trim() || phone,
+      isDefault: branches.length === 0,
+    };
+    await persistBranches([...branches, newBranch], `Saved branch "${newBranch.label}".`);
+    setBranchLabel('');
+    setBranchCity('');
+    setBranchGps('');
+    setBranchContact('');
+    setBranchPhone('');
+  };
+
+  const handleSetDefaultBranch = async (branchId: string) => {
+    const next = branches.map((b) => ({ ...b, isDefault: b.id === branchId }));
+    await persistBranches(next, 'Default receiving branch updated.');
+  };
+
+  const handleRemoveBranch = async (branchId: string) => {
+    const remaining = branches.filter((b) => b.id !== branchId);
+    if (remaining.length > 0 && !remaining.some((b) => b.isDefault)) {
+      remaining[0] = { ...remaining[0], isDefault: true };
+    }
+    await persistBranches(remaining, 'Delivery branch removed.');
   };
 
   const handleSaveFulfillment = async (e: React.FormEvent) => {
@@ -369,16 +440,42 @@ export default function BuyerSettingsPage() {
             />
           </div>
           {!isIndividual && (
-            <div>
-              <label className="block text-[12.5px] font-medium text-ink mb-1">Company Website (Optional)</label>
-              <input
-                type="text"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                className="input-field"
-                placeholder="e.g. https://www.harvestkitchen.gh"
-              />
-            </div>
+            <>
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">Company Website (Optional)</label>
+                <input
+                  type="text"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  className="input-field"
+                  placeholder="e.g. https://www.harvestkitchen.gh"
+                />
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  {isDomestic ? 'GRA TIN (Printed on Invoices)' : 'Corporate Tax ID / VAT No. (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={taxId}
+                  onChange={(e) => setTaxId(e.target.value)}
+                  className="input-field font-mono"
+                  placeholder={isDomestic ? 'e.g. C0012345678' : 'e.g. GB123456789'}
+                />
+              </div>
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  {isDomestic ? 'RGD Business Registration No. (Optional)' : 'Company Registration No. (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={businessRegNo}
+                  onChange={(e) => setBusinessRegNo(e.target.value)}
+                  className="input-field font-mono"
+                  placeholder={isDomestic ? 'e.g. CS048291024' : 'e.g. 12345678'}
+                />
+              </div>
+            </>
           )}
 
           <div className="sm:col-span-2 pt-2 flex items-center justify-end">
@@ -540,6 +637,181 @@ export default function BuyerSettingsPage() {
           </div>
         </form>
       </div>
+
+      {/* 3a. Saved Delivery Branches (Ghana Wholesale Company) */}
+      {isDomestic && !isIndividual && (
+        <div
+          id="branches"
+          className="bg-white border border-hairline rounded p-6 shadow-xs space-y-5"
+        >
+          <div>
+            <div className="flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-forest" />
+              <h3 className="font-heading font-semibold text-[16px] text-ink">
+                Saved Delivery Branches &amp; Receiving Locations
+              </h3>
+            </div>
+            <p className="text-[13px] text-ink-secondary mt-1">
+              Save kitchen, store, or warehouse receiving points with their GhanaPost GPS and site manager contact for one-click selection at checkout.
+            </p>
+          </div>
+
+          {branches.length > 0 && (
+            <div className="divide-y divide-hairline border border-hairline rounded overflow-hidden">
+              {branches.map((br) => (
+                <div
+                  key={br.id}
+                  className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                >
+                  <div className="space-y-0.5 text-[13px]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-ink">{br.label}</span>
+                      {br.isDefault && (
+                        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-forest bg-sage px-2 py-0.5 rounded">
+                          Default
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[12.5px] text-ink-secondary">
+                      {br.city}, {br.region} Region
+                      {br.digitalAddress ? ` · GPS: ${br.digitalAddress}` : ''}
+                    </p>
+                    {(br.contactName || br.contactPhone) && (
+                      <p className="text-[12px] text-ink-muted">
+                        Receiver: {[br.contactName, br.contactPhone].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!br.isDefault && (
+                      <button
+                        type="button"
+                        disabled={savingBranch}
+                        onClick={() => void handleSetDefaultBranch(br.id)}
+                        className="text-[12px] font-medium text-forest hover:underline px-2 py-1 cursor-pointer disabled:opacity-50"
+                      >
+                        Set default
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={savingBranch}
+                      onClick={() => void handleRemoveBranch(br.id)}
+                      className="p-1.5 text-red-700 hover:bg-red-50 rounded transition-colors cursor-pointer disabled:opacity-50"
+                      title="Remove branch"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {branches.length < 15 && (
+            <form
+              onSubmit={handleAddBranch}
+              className="bg-offwhite/70 border border-hairline rounded p-4 space-y-3"
+            >
+              <p className="text-[12.5px] font-semibold text-ink">Add a Delivery Branch</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                    Branch / Site Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={branchLabel}
+                    onChange={(e) => setBranchLabel(e.target.value)}
+                    placeholder="e.g. Osu Kitchen / East Legon Store"
+                    className="input-field text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                    Ghana Region *
+                  </label>
+                  <select
+                    value={branchRegion}
+                    onChange={(e) => setBranchRegion(e.target.value)}
+                    className="input-field text-[13px]"
+                  >
+                    {GHANA_REGIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r} Region
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                    City / Town *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={branchCity}
+                    onChange={(e) => setBranchCity(e.target.value)}
+                    placeholder="e.g. Accra, Kumasi, Tema"
+                    className="input-field text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                    GhanaPost GPS (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={branchGps}
+                    onChange={(e) => setBranchGps(e.target.value)}
+                    placeholder="e.g. GA-184-2201"
+                    className="input-field text-[13px] font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                    Site Receiver Name
+                  </label>
+                  <input
+                    type="text"
+                    value={branchContact}
+                    onChange={(e) => setBranchContact(e.target.value)}
+                    placeholder={contact || 'Receiving Manager'}
+                    className="input-field text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-medium text-ink-secondary mb-1">
+                    Site Receiver Phone
+                  </label>
+                  <input
+                    type="tel"
+                    value={branchPhone}
+                    onChange={(e) => setBranchPhone(e.target.value)}
+                    placeholder={phone || '+233 24 000 0000'}
+                    className="input-field text-[13px]"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={savingBranch}
+                  className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[12.5px] font-medium px-4 py-2 rounded transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {savingBranch ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                  <span>Add Branch</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* 3b. Account Tier & Self-Service Upgrade */}
       {(caps.canUpgradeToGhanaCompany ||

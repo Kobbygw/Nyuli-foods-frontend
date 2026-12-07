@@ -22,6 +22,7 @@ import {
 import { SHIPMENT_MILESTONES } from './constants';
 import { resolveOrderFulfillment } from './buyer-capabilities';
 import { api } from './api';
+import { isProductOutOfStock } from './utils';
 
 // Module-level deduplication & cooldown for syncFromBackend() to prevent mount request storms
 let _activeSyncPromise: Promise<void> | null = null;
@@ -178,7 +179,7 @@ export const usePlatformStore = create<PlatformStore>()(
       cart: [],
       addToCart: (productId) => {
         const product = get().products.find((p) => p.id === productId);
-        if (!product) return;
+        if (!product || isProductOutOfStock(product)) return;
         set((state) => {
           const existing = state.cart.find((c) => c.productId === productId);
           if (existing) {
@@ -204,7 +205,7 @@ export const usePlatformStore = create<PlatformStore>()(
       },
       addToCartWithQty: (productId, qty, unit = 'Cartons') => {
         const product = get().products.find((p) => p.id === productId);
-        if (!product) return;
+        if (!product || isProductOutOfStock(product)) return;
         set((state) => {
           const existing = state.cart.find((c) => c.productId === productId);
           if (existing) {

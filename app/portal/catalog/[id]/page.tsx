@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { usePlatformStore } from '@/lib/store';
 import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
 import { formatProductRateSummary } from '@/lib/pricing';
+import { isProductOutOfStock } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
@@ -261,7 +262,7 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Action CTAs */}
-          {product.availability === 'Out of Stock' ? (
+          {isProductOutOfStock(product) ? (
             <div className="bg-offwhite border border-hairline rounded p-4 text-[13.5px] text-ink-secondary flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span>This product is currently out of stock for immediate shipment. Register your seasonal interest.</span>
               <button

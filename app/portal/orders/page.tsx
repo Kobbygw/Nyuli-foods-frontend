@@ -2,17 +2,23 @@
 
 import React, { useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
+import { useToast } from '@/components/ui/Toast';
 import { Badge } from '@/components/ui/Badge';
 import { OrderProductSummary } from '@/components/orders/OrderProductSummary';
 import {
   getBuyerCapabilities,
   resolveOrderFulfillment,
 } from '@/lib/buyer-capabilities';
-import { Plus, ArrowRight } from 'lucide-react';
+import { loadOrderItemsIntoCart } from '@/lib/utils';
+import { Order } from '@/types';
+import { Plus, ArrowRight, RotateCcw } from 'lucide-react';
 
 export default function BuyerOrdersPage() {
-  const { orders, buyers, user, syncFromBackend } = usePlatformStore();
+  const router = useRouter();
+  const { orders, buyers, products, user, addToCartWithQty, syncFromBackend } = usePlatformStore();
+  const { showToast } = useToast();
 
   useEffect(() => {
     syncFromBackend();
@@ -32,6 +38,35 @@ export default function BuyerOrdersPage() {
     if (mode === 'domestic_road') return 'Track Delivery';
     if (mode === 'air_parcel') return 'Track Parcel';
     return 'Track Consignment';
+  };
+
+  const handleReorder = (order: Order) => {
+    const items = order.lineItems || [];
+    if (items.length === 0) {
+      showToast('This order does not have structured catalog items to reorder.', 'error');
+      return;
+    }
+    const { addedCount, skippedOutOfStock, skippedMissing } = loadOrderItemsIntoCart(
+      items,
+      products,
+      addToCartWithQty
+    );
+    if (addedCount === 0) {
+      const skipped = [...skippedOutOfStock, ...skippedMissing].join(', ');
+      showToast(
+        skipped
+          ? `Could not reorder — currently unavailable: ${skipped}.`
+          : 'No items from this order are currently available.',
+        'error'
+      );
+      return;
+    }
+    const skippedNote =
+      skippedOutOfStock.length > 0
+        ? ` Skipped out-of-stock: ${skippedOutOfStock.join(', ')}.`
+        : '';
+    showToast(`Added ${addedCount} item${addedCount === 1 ? '' : 's'} from ${order.id} to your cart.${skippedNote}`);
+    router.push('/portal/checkout');
   };
 
   return (
@@ -123,13 +158,25 @@ export default function BuyerOrdersPage() {
                     <Badge status={o.paymentStatus} />
                   </div>
 
-                  <Link
-                    href={`/portal/orders/${o.id}`}
-                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 text-[12.5px] font-medium text-forest bg-sage/50 hover:bg-sage rounded border border-forest/20 transition-colors"
-                  >
-                    <span>{trackLabelForMode(rowProfile.fulfillmentMode)}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/portal/orders/${o.id}`}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 text-[12.5px] font-medium text-forest bg-sage/50 hover:bg-sage rounded border border-forest/20 transition-colors"
+                    >
+                      <span>{trackLabelForMode(rowProfile.fulfillmentMode)}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                    {o.lineItems && o.lineItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleReorder(o)}
+                        className="inline-flex items-center justify-center gap-1 py-2 px-3 text-[12.5px] font-medium text-ink hover:text-forest bg-white hover:bg-offwhite rounded border border-hairline transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reorder</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -200,13 +247,26 @@ export default function BuyerOrdersPage() {
                         <Badge status={o.statusLabel} />
                       </td>
                       <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                        <Link
-                          href={`/portal/orders/${o.id}`}
-                          className="inline-flex items-center gap-1 text-[13px] font-medium text-forest hover:underline"
-                        >
-                          <span>Track</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
+                        <div className="inline-flex items-center justify-end gap-3">
+                          {o.lineItems && o.lineItems.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleReorder(o)}
+                              className="inline-flex items-center gap-1 text-[12.5px] font-medium text-ink-secondary hover:text-forest cursor-pointer"
+                              title="Add items from this order to your cart"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Reorder</span>
+                            </button>
+                          )}
+                          <Link
+                            href={`/portal/orders/${o.id}`}
+                            className="inline-flex items-center gap-1 text-[13px] font-medium text-forest hover:underline"
+                          >
+                            <span>Track</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );

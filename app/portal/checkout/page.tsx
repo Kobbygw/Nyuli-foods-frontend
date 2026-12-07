@@ -11,6 +11,7 @@ import {
   getBuyerCapabilities,
 } from '@/lib/buyer-capabilities';
 import { calculateCartPricing, formatMoney } from '@/lib/pricing';
+import { isProductOutOfStock } from '@/lib/utils';
 import {
   Trash2,
   Upload,
@@ -175,18 +176,43 @@ export default function CheckoutPage() {
   }, []);
 
   // Hydrate buyer profile defaults once buyers array resolves from BackendSync on page reload
+  const savedBranches = useMemo(
+    () => (caps.isDomestic && !caps.isIndividual ? currentBuyer?.deliveryBranches || [] : []),
+    [caps.isDomestic, caps.isIndividual, currentBuyer]
+  );
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+
+  const applySavedBranch = (branchId: string) => {
+    setSelectedBranchId(branchId);
+    const br = savedBranches.find((b) => b.id === branchId);
+    if (!br) return;
+    if (br.region) setRegion(br.region);
+    if (br.city) setCity(br.city);
+    setDigitalAddress(br.digitalAddress || '');
+    if (br.contactName) setContactName(br.contactName);
+    if (br.contactPhone) setPhone(br.contactPhone);
+  };
+
   const hydratedBuyerIdRef = React.useRef<string | null>(null);
   useEffect(() => {
     if (!currentBuyer || hydratedBuyerIdRef.current === currentBuyer.id) return;
     hydratedBuyerIdRef.current = currentBuyer.id;
+    const defaultBranch =
+      caps.isDomestic && !caps.isIndividual
+        ? (currentBuyer.deliveryBranches || []).find((b) => b.isDefault) ||
+          (currentBuyer.deliveryBranches || [])[0]
+        : undefined;
+    if (defaultBranch) {
+      setSelectedBranchId(defaultBranch.id);
+    }
     setCompany((prev) =>
       prev || (caps.isIndividual ? currentBuyer.contact || user.name || '' : currentBuyer.company || user.company || '')
     );
-    setContactName((prev) => prev || currentBuyer.contact || user.name || '');
-    setPhone((prev) => prev || currentBuyer.phone || '');
-    setRegion((prev) => prev || currentBuyer.region || '');
-    setCity((prev) => prev || currentBuyer.city || '');
-    setDigitalAddress((prev) => prev || currentBuyer.digitalAddress || '');
+    setContactName((prev) => prev || defaultBranch?.contactName || currentBuyer.contact || user.name || '');
+    setPhone((prev) => prev || defaultBranch?.contactPhone || currentBuyer.phone || '');
+    setRegion((prev) => prev || defaultBranch?.region || currentBuyer.region || '');
+    setCity((prev) => prev || defaultBranch?.city || currentBuyer.city || '');
+    setDigitalAddress((prev) => prev || defaultBranch?.digitalAddress || currentBuyer.digitalAddress || '');
     if (currentBuyer.country && currentBuyer.country.toLowerCase() !== 'ghana') {
       setCountry((prev) => prev || currentBuyer.country);
     }
@@ -223,6 +249,17 @@ export default function CheckoutPage() {
   const totalCartons = cart.reduce((s, i) => s + Number(i.qty), 0);
   const exceedsVolumeCap =
     caps.maxCartonQty !== null && totalCartons > caps.maxCartonQty;
+  const outOfStockProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of cart) {
+      const prod = products.find((p) => p.id === item.productId);
+      if (prod && isProductOutOfStock(prod)) {
+        ids.add(item.productId);
+      }
+    }
+    return ids;
+  }, [cart, products]);
+  const hasOutOfStockItems = outOfStockProductIds.size > 0;
   const cartPricing = useMemo(
     () => calculateCartPricing(cart, products, caps.currency, caps.canAccessWholesalePricing),
     [cart, products, caps.currency, caps.canAccessWholesalePricing]
@@ -232,6 +269,10 @@ export default function CheckoutPage() {
     e.preventDefault();
     if (cart.length === 0) {
       showToast('Your order cart is empty.', 'error');
+      return;
+    }
+    if (hasOutOfStockItems) {
+      showToast('Remove out-of-stock items from your cart before submitting this order.', 'error');
       return;
     }
     if (exceedsVolumeCap) {
@@ -471,6 +512,19 @@ export default function CheckoutPage() {
           </div>
         )}
 
+        {/* Out-of-stock guard banner */}
+        {hasOutOfStockItems && (
+          <div className="bg-red-50 border border-red-200 rounded p-4 flex items-start gap-3">
+            <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+            <div className="text-[13px] text-red-900">
+              <p className="font-semibold">Some items in your cart are currently out of stock</p>
+              <p className="text-red-800 mt-0.5">
+                Please remove the highlighted out-of-stock produce item(s) below before confirming your order.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* 1. Order Items */}
         <div className="bg-white border border-hairline rounded overflow-hidden shadow-2xs">
           <div className="px-6 py-4 border-b border-hairline flex items-center justify-between">
@@ -484,15 +538,24 @@ export default function CheckoutPage() {
           </div>
 
           <div className="divide-y divide-hairline">
-            {cartPricing.lines.map(({ cartItem: item, line }, idx) => (
+            {cartPricing.lines.map(({ cartItem: item, line }, idx) => {
+              const itemOutOfStock = outOfStockProductIds.has(item.productId);
+              return (
               <div
                 key={item.productId}
-                className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className={`px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  itemOutOfStock ? 'bg-red-50/50' : ''
+                }`}
               >
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="font-semibold text-[14.5px] text-ink">{item.name}</p>
-                    {line?.tierApplied === 'wholesale' && (
+                    {itemOutOfStock && (
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider bg-red-100 text-red-800 border border-red-200 px-2 py-0.5 rounded">
+                        Out of Stock
+                      </span>
+                    )}
+                    {!itemOutOfStock && line?.tierApplied === 'wholesale' && (
                       <span className="text-[10.5px] font-semibold uppercase tracking-wider bg-sage text-forest px-2 py-0.5 rounded">
                         Wholesale Rate
                       </span>
@@ -542,7 +605,8 @@ export default function CheckoutPage() {
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -571,6 +635,42 @@ export default function CheckoutPage() {
               {caps.tierShortLabel}
             </span>
           </div>
+
+          {/* Saved Delivery Branch Quick-Picker (Ghana Wholesale Company) */}
+          {caps.isDomestic && !caps.isIndividual && (
+            <div className="bg-offwhite/80 border border-hairline rounded p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-ink-secondary mb-1">
+                  Deliver to Saved Branch
+                </label>
+                {savedBranches.length > 0 ? (
+                  <select
+                    value={selectedBranchId}
+                    onChange={(e) => applySavedBranch(e.target.value)}
+                    className="input-field text-[13px] w-full sm:max-w-[340px]"
+                  >
+                    <option value="">Custom receiving location</option>
+                    {savedBranches.map((br) => (
+                      <option key={br.id} value={br.id}>
+                        {br.label} — {br.city}, {br.region}
+                        {br.digitalAddress ? ` (${br.digitalAddress})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-[12.5px] text-ink-secondary">
+                    Delivering to multiple stores or kitchens? Save branch GPS &amp; receivers in settings.
+                  </p>
+                )}
+              </div>
+              <Link
+                href="/portal/settings#branches"
+                className="text-[12px] font-semibold text-forest hover:underline shrink-0"
+              >
+                Manage branches &rarr;
+              </Link>
+            </div>
+          )}
 
           {/* Buyer Identity Fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1142,7 +1242,7 @@ export default function CheckoutPage() {
 
         <button
           type="submit"
-          disabled={loading || exceedsVolumeCap}
+          disabled={loading || exceedsVolumeCap || hasOutOfStockItems}
           className="w-full bg-forest hover:bg-forest-dark text-white text-[14px] font-medium py-3 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-xs cursor-pointer"
         >
           {loading ? (

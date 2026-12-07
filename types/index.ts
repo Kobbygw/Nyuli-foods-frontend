@@ -182,6 +182,17 @@ export type BuyerStatus =
   | 'Suspended'
   | 'Rejected';
 
+export interface DeliveryBranch {
+  id: string;
+  label: string;
+  region: string;
+  city: string;
+  digitalAddress: string;
+  contactName: string;
+  contactPhone: string;
+  isDefault: boolean;
+}
+
 export interface Buyer {
   id: string;
   company: string;
@@ -196,6 +207,9 @@ export interface Buyer {
   region?: string;
   city?: string;
   digitalAddress?: string;
+  taxId?: string;
+  businessRegNo?: string;
+  deliveryBranches?: DeliveryBranch[];
   status: BuyerStatus;
   registeredDate: string;
   internalNotes: string;

@@ -284,6 +284,20 @@ export function transformBuyer(raw: any): Buyer {
     region: raw.region ?? '',
     city: raw.city ?? '',
     digitalAddress: raw.digitalAddress ?? raw.digital_address ?? '',
+    taxId: raw.taxId ?? raw.tax_id ?? '',
+    businessRegNo: raw.businessRegNo ?? raw.business_reg_no ?? '',
+    deliveryBranches: Array.isArray(raw.deliveryBranches ?? raw.delivery_branches)
+      ? (raw.deliveryBranches ?? raw.delivery_branches).map((b: any) => ({
+          id: String(b.id || ''),
+          label: String(b.label || ''),
+          region: String(b.region || ''),
+          city: String(b.city || ''),
+          digitalAddress: String(b.digitalAddress ?? b.digital_address ?? ''),
+          contactName: String(b.contactName ?? b.contact_name ?? ''),
+          contactPhone: String(b.contactPhone ?? b.contact_phone ?? ''),
+          isDefault: Boolean(b.isDefault ?? b.is_default ?? false),
+        }))
+      : [],
     status: raw.status || 'Pending Admin Approval',
     registeredDate: raw.registeredDate ?? raw.registered_date ?? '',
     internalNotes: raw.internalNotes ?? raw.internal_notes ?? '',
@@ -314,6 +328,20 @@ export function toBackendBuyerProfile(data: Partial<Buyer>): Record<string, any>
   if (data.region !== undefined) payload.region = data.region;
   if (data.city !== undefined) payload.city = data.city;
   if (data.digitalAddress !== undefined) payload.digital_address = data.digitalAddress;
+  if (data.taxId !== undefined) payload.tax_id = data.taxId;
+  if (data.businessRegNo !== undefined) payload.business_reg_no = data.businessRegNo;
+  if (data.deliveryBranches !== undefined) {
+    payload.delivery_branches = data.deliveryBranches.map((b) => ({
+      id: b.id,
+      label: b.label,
+      region: b.region || '',
+      city: b.city || '',
+      digital_address: b.digitalAddress || '',
+      contact_name: b.contactName || '',
+      contact_phone: b.contactPhone || '',
+      is_default: Boolean(b.isDefault),
+    }));
+  }
   return payload;
 }
 

@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { Order, PaystackConfig, PaymentTransaction } from '@/types';
 import { formatMoney } from '@/lib/pricing';
+import { loadOrderItemsIntoCart } from '@/lib/utils';
 import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Badge } from '@/components/ui/Badge';
 import { MilestoneStepper } from '@/components/tracking/MilestoneStepper';
@@ -28,14 +29,16 @@ import {
   Smartphone,
   CheckCircle2,
   ShieldCheck,
+  RotateCcw,
 } from 'lucide-react';
 
 export default function OrderTrackingPage() {
   const params = useParams();
+  const router = useRouter();
   const id = params?.id as string;
   usePageTitle(id ? `Order ${id} Tracking` : 'Order Tracking');
 
-  const { orders, buyers, user, documents, syncFromBackend } = usePlatformStore();
+  const { orders, buyers, products, user, documents, addToCartWithQty, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -264,6 +267,32 @@ export default function OrderTrackingPage() {
 
   const orderCurrency = order.currency || profile.currency;
 
+  const handleReorder = () => {
+    const items = order.lineItems || [];
+    if (items.length === 0) return;
+    const { addedCount, skippedOutOfStock, skippedMissing } = loadOrderItemsIntoCart(
+      items,
+      products,
+      addToCartWithQty
+    );
+    if (addedCount === 0) {
+      const skipped = [...skippedOutOfStock, ...skippedMissing].join(', ');
+      showToast(
+        skipped
+          ? `Could not reorder — currently unavailable: ${skipped}.`
+          : 'No items from this order are currently available.',
+        'error'
+      );
+      return;
+    }
+    const skippedNote =
+      skippedOutOfStock.length > 0
+        ? ` Skipped out-of-stock: ${skippedOutOfStock.join(', ')}.`
+        : '';
+    showToast(`Loaded ${addedCount} item${addedCount === 1 ? '' : 's'} into your cart.${skippedNote}`);
+    router.push('/portal/checkout');
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -276,6 +305,16 @@ export default function OrderTrackingPage() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
+          {order.lineItems && order.lineItems.length > 0 && (
+            <button
+              type="button"
+              onClick={handleReorder}
+              className="text-[12px] font-medium text-white bg-forest hover:bg-forest-dark px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reorder Items</span>
+            </button>
+          )}
           {profile.allowProformaPdf && (
             <button
               type="button"

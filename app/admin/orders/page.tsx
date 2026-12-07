@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { OrderProductSummary } from '@/components/orders/OrderProductSummary';
+import { isProductOutOfStock } from '@/lib/utils';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import {
@@ -75,7 +76,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
     [buyers]
   );
   const availableProducts = useMemo(
-    () => products.filter((p) => p.publishedBuyer),
+    () => products.filter((p) => p.publishedBuyer && !isProductOutOfStock(p)),
     [products]
   );
   const [createBuyerId, setCreateBuyerId] = useState('');
