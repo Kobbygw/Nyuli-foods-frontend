@@ -11,6 +11,7 @@ import { OrderMessageThread } from '@/components/orders/OrderMessageThread';
 import { ColdChainTelemetryPanel } from '@/components/orders/ColdChainTelemetryPanel';
 import { CancelOrderModal } from '@/components/orders/CancelOrderModal';
 import { MilestoneStepper } from '@/components/tracking/MilestoneStepper';
+import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
@@ -723,6 +724,9 @@ export default function AdminOrderDetailPage() {
               </form>
             )}
           </div>
+
+          {/* Live Tracking Activity Timeline (Exact Buyer View) */}
+          <TrackingTimeline timeline={order.timeline} />
 
           {/* Document Management (Scoped to Buyer Tier) */}
           <div className="bg-white border border-hairline rounded p-6 space-y-5 shadow-2xs">

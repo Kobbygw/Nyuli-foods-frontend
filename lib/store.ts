@@ -30,6 +30,14 @@ let _lastSyncAt = 0;
 let _lastSyncToken = '';
 const SYNC_COOLDOWN_MS = 3000;
 
+function _formatActivityTime(): string {
+  try {
+    return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
 function _getCurrentToken(): string {
   if (typeof window === 'undefined') return '';
   const fromCookie = document.cookie
@@ -413,7 +421,7 @@ export const usePlatformStore = create<PlatformStore>()(
           adminActivity: [
             {
               text: `Order ${createdOrder.id} submitted by ${buyerCompany || createdOrder.buyerCompany}`,
-              time: 'Just now',
+              time: _formatActivityTime(),
             },
             ...state.adminActivity,
           ],
@@ -448,7 +456,7 @@ export const usePlatformStore = create<PlatformStore>()(
           adminActivity: [
             {
               text: `Order ${orderId} updated to ${milestoneName}`,
-              time: 'Just now',
+              time: _formatActivityTime(),
             },
             ...state.adminActivity,
           ],
@@ -464,7 +472,7 @@ export const usePlatformStore = create<PlatformStore>()(
           adminActivity: [
             {
               text: `Logistics updated for Order ${orderId}`,
-              time: 'Just now',
+              time: _formatActivityTime(),
             },
             ...state.adminActivity,
           ],
@@ -492,7 +500,7 @@ export const usePlatformStore = create<PlatformStore>()(
           adminActivity: [
             {
               text: `Commercial quote issued for Order ${orderId} (${updatedOrder.orderTotal})`,
-              time: 'Just now',
+              time: _formatActivityTime(),
             },
             ...state.adminActivity,
           ],
@@ -507,7 +515,7 @@ export const usePlatformStore = create<PlatformStore>()(
           adminActivity: [
             {
               text: `Order ${orderId} cancelled`,
-              time: 'Just now',
+              time: _formatActivityTime(),
             },
             ...state.adminActivity,
           ],
@@ -532,7 +540,7 @@ export const usePlatformStore = create<PlatformStore>()(
           adminActivity: [
             {
               text: `${created.type} uploaded for Order ${created.orderId}`,
-              time: 'Just now',
+              time: _formatActivityTime(),
             },
             ...state.adminActivity,
           ],
