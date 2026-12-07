@@ -105,7 +105,8 @@ export async function middleware(request: NextRequest) {
           const parsedTarget = new URL(redirectParam, request.url);
           if (
             parsedTarget.origin === new URL(request.url).origin &&
-            !(userRole === 'buyer' && parsedTarget.pathname.startsWith('/admin'))
+            !(userRole === 'buyer' && parsedTarget.pathname.startsWith('/admin')) &&
+            !(userRole === 'admin' && parsedTarget.pathname.startsWith('/portal'))
           ) {
             return NextResponse.redirect(parsedTarget);
           }
@@ -138,7 +139,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Protect /portal routes (accessible to verified buyers and admins)
+  // Protect /portal routes (strictly restricted to Buyer role; Admins belong in /admin)
   if (pathname.startsWith('/portal')) {
     if (!isAuthenticated) {
       const loginUrl = new URL('/login', request.url);
@@ -152,6 +153,9 @@ export async function middleware(request: NextRequest) {
         res.cookies.delete('nyuli_session');
       }
       return res;
+    }
+    if (userRole === 'admin') {
+      return NextResponse.redirect(new URL('/admin/dashboard', request.url));
     }
   }
 

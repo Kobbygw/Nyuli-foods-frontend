@@ -21,7 +21,7 @@ function LoginFormContent() {
   const sessionExpiredNotice = searchParams.get('reason') === 'session_expired';
   const redirectTarget = searchParams.get('redirect') || '';
 
-  const { user, setUser, syncFromBackend } = usePlatformStore();
+  const { user, cart, setUser, clearCart, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -76,12 +76,24 @@ function LoginFormContent() {
         emailVerified: data.user.email_verified ?? true,
       };
 
+      const hadGuestCartOrPortalRedirect =
+        userObj.role === 'admin' && (cart.length > 0 || redirectTarget.startsWith('/portal'));
+
       setClientSessionCookies(data.access_token, userObj.role, rememberMe ? 86400 : null);
       setUser(userObj);
+      if (userObj.role === 'admin' && cart.length > 0) {
+        clearCart();
+      }
       void syncFromBackend(true);
-      showToast(`Signed in successfully as ${userObj.name}`);
+      if (hadGuestCartOrPortalRedirect) {
+        showToast(
+          `Signed in as Admin (${userObj.name}). Buyer checkout is for customer accounts — create or manage orders in the Admin Console.`
+        );
+      } else {
+        showToast(`Signed in successfully as ${userObj.name}`);
+      }
 
-      // Honor safe redirect parameter (respecting RBAC boundaries)
+      // Honor safe redirect parameter (strictly respecting Admin <-> Buyer portal isolation)
       if (isSafeInternalRedirect(redirectTarget, userObj.role)) {
         router.push(redirectTarget);
       } else if (userObj.role === 'admin') {

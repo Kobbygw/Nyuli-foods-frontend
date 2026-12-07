@@ -8,7 +8,7 @@ import { ToastProvider } from '@/components/ui/Toast';
 import { SessionGuard } from '@/components/ui/SessionGuard';
 import { EmailVerificationBanner } from '@/components/ui/EmailVerificationBanner';
 import { PortalLoader } from '@/components/ui/PortalLoader';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -20,7 +20,14 @@ export default function BuyerPortalLayout({
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [routeRefreshing, setRouteRefreshing] = useState(true);
   const pathname = usePathname();
-  const { sidebarCollapsed, hasSynced, syncFromBackend } = usePlatformStore();
+  const router = useRouter();
+  const { user, sidebarCollapsed, hasSynced, syncFromBackend } = usePlatformStore();
+
+  useEffect(() => {
+    if (user?.id && user.role === 'admin') {
+      router.replace('/admin/dashboard');
+    }
+  }, [user?.id, user?.role, router]);
 
   // Trigger a fresh live backend sync on every Buyer Portal sidebar/page navigation
   useEffect(() => {

@@ -37,6 +37,7 @@ export function isSafeInternalRedirect(path: string, role?: string): boolean {
     const parsed = new URL(path, 'https://nyulifoods.local');
     if (parsed.origin !== 'https://nyulifoods.local') return false;
     if (role === 'buyer' && parsed.pathname.startsWith('/admin')) return false;
+    if (role === 'admin' && parsed.pathname.startsWith('/portal')) return false;
     return true;
   } catch {
     return false;
