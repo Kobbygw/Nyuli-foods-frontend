@@ -148,6 +148,7 @@ export default function AdminBuyerDetailPage() {
     const map: Record<string, { totalAmount: number; totalPaid: number; totalBalance: number }> = {};
 
     for (const o of bOrders) {
+      if ((o.statusLabel || '').trim().toLowerCase() === 'cancelled') continue;
       if (typeof o.totalAmount !== 'number' || Number.isNaN(o.totalAmount)) continue;
       const cur = (o.currency || (o.marketType === 'domestic' ? 'GHS' : 'USD')).toUpperCase();
       if (!map[cur]) {
@@ -298,7 +299,7 @@ export default function AdminBuyerDetailPage() {
     try {
       const updated = await api.buyers.decideUpgrade(buyer.id, action, internalNote);
       setFetchedBuyer(updated);
-      await syncFromBackend();
+      await syncFromBackend(true);
       showToast(
         action === 'approve'
           ? `Promoted ${updated.company} to Verified International Company.`

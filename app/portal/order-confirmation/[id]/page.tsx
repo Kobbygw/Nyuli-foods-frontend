@@ -8,13 +8,14 @@ import { api } from '@/lib/api';
 import { Order } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import { usePageTitle } from '@/lib/usePageTitle';
+import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { Check, ArrowRight, LayoutDashboard, Loader2, PackageCheck, AlertCircle } from 'lucide-react';
 
 export default function OrderConfirmationPage() {
   const params = useParams();
   const id = params?.id as string;
   usePageTitle(id ? `Order ${id} Confirmed` : 'Order Confirmed');
-  const { orders, syncFromBackend } = usePlatformStore();
+  const { orders, buyers, user } = usePlatformStore();
   const [loading, setLoading] = useState(false);
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
 
@@ -89,6 +90,14 @@ export default function OrderConfirmationPage() {
     );
   }
 
+  const currentBuyer = buyers.find(
+    (b) =>
+      (order?.buyerId && b.id === order.buyerId) ||
+      (user.buyerId && b.id === user.buyerId) ||
+      (user.email && b.email.toLowerCase() === user.email.toLowerCase())
+  );
+  const profile = resolveOrderFulfillment(order, currentBuyer);
+
   return (
     <div className="max-w-[640px] mx-auto bg-white border border-hairline rounded p-8 sm:p-10 text-center my-6 shadow-2xs">
       <div className="w-14 h-14 rounded-full bg-sage text-forest mx-auto flex items-center justify-center mb-4">
@@ -98,18 +107,28 @@ export default function OrderConfirmationPage() {
       <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-forest bg-sage px-2.5 py-0.5 rounded mb-3">
         <PackageCheck className="w-3.5 h-3.5" />
         <span>
-          {order.marketType === 'domestic' ? 'Ghana Domestic Order Registered' : 'Export Consignment Registered'}
+          {profile.isDomestic
+            ? 'Ghana Domestic Order Registered'
+            : profile.isAirParcel
+            ? 'International Air-Parcel Registered'
+            : 'Export Consignment Registered'}
         </span>
       </div>
 
       <h2 className="font-heading font-semibold text-[24px] sm:text-[26px] text-ink mb-2 leading-tight">
-        {order.marketType === 'domestic'
-          ? 'Domestic Order Successfully Received'
+        {profile.isDomestic
+          ? 'Order Successfully Received'
+          : profile.isAirParcel
+          ? 'Air-Parcel Order Received'
           : 'Purchase Order Successfully Transmitted'}
       </h2>
       <p className="text-[14px] text-ink-secondary mb-7 leading-relaxed max-w-[500px] mx-auto">
-        {order.marketType === 'domestic'
+        {profile.isDepotPickup
+          ? 'Our packhouse team in Kumasi has logged your order and will notify you as soon as your cartons are packed and ready for collection.'
+          : profile.isDomestic
           ? 'Our logistics and packhouse operations team in Kumasi has logged your order. Your cold-chain road delivery schedule is being prepared.'
+          : profile.isAirParcel
+          ? 'Our operations desk in Kumasi has logged your international air-parcel order and will confirm freight rates and dispatch shortly.'
           : 'Our export operations desk in Kumasi has logged your consignment order. A commercial proforma invoice will be issued within 24 business hours.'}
       </p>
 
@@ -127,15 +146,13 @@ export default function OrderConfirmationPage() {
           <span className="text-ink font-semibold tabular-nums">{order.quantity}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-ink-secondary">
-            {order.marketType === 'domestic' ? 'Delivery Destination:' : 'Destination Port of Entry:'}
-          </span>
+          <span className="text-ink-secondary">{profile.destinationLabel}:</span>
           <span className="text-ink font-medium">{order.destination}</span>
         </div>
         {order.incoterm && (
           <div className="flex justify-between">
             <span className="text-ink-secondary">
-              {order.marketType === 'domestic' ? 'Logistics Route:' : 'Commercial Incoterm:'}
+              {profile.isDomestic || profile.isAirParcel ? 'Fulfillment Method:' : 'Commercial Incoterm:'}
             </span>
             <span className="text-ink font-medium">{order.incoterm}</span>
           </div>
@@ -152,7 +169,13 @@ export default function OrderConfirmationPage() {
           className="inline-flex items-center justify-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-6 py-2.5 rounded transition-colors shadow-xs"
         >
           <span>
-            {order.marketType === 'domestic' ? 'Track Road Cold Chain' : 'Track Consignment Cold Chain'}
+            {profile.isDepotPickup
+              ? 'View Pickup Status'
+              : profile.isDomestic
+              ? 'Track Road Cold Chain'
+              : profile.isAirParcel
+              ? 'Track Air Parcel'
+              : 'Track Consignment Cold Chain'}
           </span>
           <ArrowRight className="w-4 h-4" />
         </Link>

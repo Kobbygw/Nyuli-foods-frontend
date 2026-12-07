@@ -229,7 +229,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             <ShieldCheck className="w-4 h-4 text-forest shrink-0" />
             <div className="min-w-0">
               <p className="text-[11.5px] font-semibold text-ink truncate">
-                {isAdmin ? 'Admin Operations' : 'Verified Buyer'}
+                {isAdmin ? 'Admin Operations' : caps.tierShortLabel}
               </p>
               <p className="text-[11px] text-ink-secondary truncate">
                 {user.company || user.email || 'Authenticated'}

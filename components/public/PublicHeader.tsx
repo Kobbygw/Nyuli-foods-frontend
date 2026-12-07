@@ -3,24 +3,31 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X, ArrowRight, Lock, ShieldCheck, LayoutDashboard } from 'lucide-react';
+import { Menu, X, ArrowRight, Lock, ShieldCheck, LayoutDashboard, ShoppingCart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/ui/Logo';
 import { usePlatformStore } from '@/lib/store';
+import { hasValidClientSession } from '@/lib/auth';
+import { PublicCartDrawer, OPEN_PUBLIC_CART_EVENT } from '@/components/public/PublicCartDrawer';
 
 export function PublicHeader() {
   const pathname = usePathname();
-  const { user } = usePlatformStore();
+  const { user, cart } = usePlatformStore();
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
+    const onOpenCart = () => setCartOpen(true);
+    window.addEventListener(OPEN_PUBLIC_CART_EVENT, onOpenCart);
+    return () => window.removeEventListener(OPEN_PUBLIC_CART_EVENT, onOpenCart);
   }, []);
 
-  const isLoggedIn = mounted && Boolean(user?.id && user?.email);
+  const isLoggedIn = mounted && Boolean(user?.id && user?.email) && hasValidClientSession();
+  const cartCount = mounted ? cart.length : 0;
   const portalHref = user?.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
   const portalLabel = user?.role === 'admin' ? 'Admin Portal' : 'Buyer Portal';
 
@@ -99,7 +106,21 @@ export function PublicHeader() {
           </nav>
 
           {/* 3. Right: Desktop Actions */}
-          <div className="hidden lg:flex items-center gap-2.5">
+          <div className="hidden lg:flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="relative text-[12.5px] font-medium text-ink hover:text-forest px-3 py-1.5 rounded-full hover:bg-offwhite transition-colors inline-flex items-center gap-1.5 border border-transparent hover:border-hairline cursor-pointer"
+              aria-label={`Open cart (${cartCount} items)`}
+            >
+              <ShoppingCart className="w-4 h-4 text-forest shrink-0" />
+              <span>Cart</span>
+              {cartCount > 0 && (
+                <span className="bg-forest text-white text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full leading-none tabular-nums">
+                  {cartCount}
+                </span>
+              )}
+            </button>
             {isLoggedIn ? (
               <Link
                 href={portalHref}
@@ -133,6 +154,19 @@ export function PublicHeader() {
 
           {/* 4. Mobile Quick CTAs & Menu Toggle */}
           <div className="lg:hidden flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11.5px] font-medium text-ink bg-offwhite border border-hairline hover:border-forest transition-colors cursor-pointer"
+              aria-label={`Open cart (${cartCount} items)`}
+            >
+              <ShoppingCart className="w-3.5 h-3.5 text-forest" />
+              {cartCount > 0 && (
+                <span className="bg-forest text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none tabular-nums">
+                  {cartCount}
+                </span>
+              )}
+            </button>
             <Link
               href="/contact"
               className="bg-forest hover:bg-forest-dark text-white text-[11.5px] sm:text-[12px] font-semibold px-2.5 sm:px-3 py-1.5 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1"
@@ -223,6 +257,7 @@ export function PublicHeader() {
           </div>
         </div>
       </div>
+      <PublicCartDrawer isOpen={cartOpen} onClose={() => setCartOpen(false)} />
     </div>
   );
 }

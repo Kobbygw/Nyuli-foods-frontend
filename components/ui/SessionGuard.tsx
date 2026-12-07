@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   SESSION_EXPIRED_EVENT,
   hasValidClientSession,
+  isSafeInternalRedirect,
   performLogout,
 } from '@/lib/auth';
 import { ArrowRight, Clock, Home, Loader2, ShieldAlert } from 'lucide-react';
@@ -69,9 +70,7 @@ export function SessionGuard() {
   const handleReauthenticate = async () => {
     setRedirecting(true);
     const safeRedirect =
-      pathname && pathname.startsWith('/') && !pathname.startsWith('//')
-        ? pathname
-        : '';
+      pathname && isSafeInternalRedirect(pathname) ? pathname : '';
     const params = new URLSearchParams({ reason: 'session_expired' });
     if (safeRedirect) {
       params.set('redirect', safeRedirect);

@@ -139,14 +139,14 @@ function InviteAcceptContent() {
         buyerId: data.user.buyer_id || undefined,
       };
 
-      setClientSessionCookies(data.access_token, userObj.role);
+      setClientSessionCookies(data.access_token, userObj.role, 86400);
 
       setUser(userObj);
       setCompleted(true);
       showToast(`Welcome to NYULI Operations, ${userObj.name}!`);
 
       // Hydrate fresh admin data in background and navigate into Admin Dashboard
-      syncFromBackend().catch(() => {});
+      syncFromBackend(true).catch(() => {});
       setTimeout(() => {
         router.replace('/admin/dashboard');
       }, 900);

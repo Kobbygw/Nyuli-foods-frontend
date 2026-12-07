@@ -6,7 +6,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
-import { clearLocalAuthState, hasValidClientSession, setClientSessionCookies } from '@/lib/auth';
+import {
+  clearLocalAuthState,
+  hasValidClientSession,
+  isSafeInternalRedirect,
+  setClientSessionCookies,
+} from '@/lib/auth';
 import { User, UserRole } from '@/types';
 import { ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Clock } from 'lucide-react';
 
@@ -30,11 +35,7 @@ function LoginFormContent() {
   useEffect(() => {
     if (user?.id && user?.email) {
       if (hasValidClientSession()) {
-        const isSafeRedirect =
-          redirectTarget.startsWith('/') &&
-          !redirectTarget.startsWith('//') &&
-          !(user.role === 'buyer' && redirectTarget.startsWith('/admin'));
-        const target = isSafeRedirect
+        const target = isSafeInternalRedirect(redirectTarget, user.role)
           ? redirectTarget
           : user.role === 'admin'
           ? '/admin/dashboard'
@@ -81,12 +82,7 @@ function LoginFormContent() {
       showToast(`Signed in successfully as ${userObj.name}`);
 
       // Honor safe redirect parameter (respecting RBAC boundaries)
-      const isSafeRedirect =
-        redirectTarget.startsWith('/') &&
-        !redirectTarget.startsWith('//') &&
-        !(userObj.role === 'buyer' && redirectTarget.startsWith('/admin'));
-
-      if (isSafeRedirect) {
+      if (isSafeInternalRedirect(redirectTarget, userObj.role)) {
         router.push(redirectTarget);
       } else if (userObj.role === 'admin') {
         router.push('/admin/dashboard');
@@ -232,9 +228,13 @@ function LoginFormContent() {
       </form>
 
       <div className="mt-8 pt-6 border-t border-hairline flex items-center justify-between text-[13px]">
-        <span className="text-ink-secondary">New commercial buyer?</span>
+        <span className="text-ink-secondary">New buyer or business?</span>
         <Link
-          href="/register"
+          href={
+            isSafeInternalRedirect(redirectTarget)
+              ? `/register?redirect=${encodeURIComponent(redirectTarget)}`
+              : '/register'
+          }
           className="text-forest font-medium hover:underline inline-flex items-center gap-1"
         >
           <span>Create Buyer Account</span>

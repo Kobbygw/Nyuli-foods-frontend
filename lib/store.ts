@@ -32,14 +32,18 @@ const SYNC_COOLDOWN_MS = 3000;
 
 function _getCurrentToken(): string {
   if (typeof window === 'undefined') return '';
-  return (
-    localStorage.getItem('nyuli_access_token') ||
-    document.cookie
-      .split('; ')
-      .find((row) => row.startsWith('nyuli_access_token='))
-      ?.split('=')[1] ||
-    ''
-  );
+  const fromCookie = document.cookie
+    .split('; ')
+    .find((row) => row.startsWith('nyuli_access_token='))
+    ?.split('=')[1];
+  if (fromCookie) return fromCookie;
+  try {
+    const fromSession = sessionStorage.getItem('nyuli_access_token');
+    if (fromSession) return fromSession;
+  } catch {
+    // Non-blocking
+  }
+  return localStorage.getItem('nyuli_access_token') || '';
 }
 
 interface PlatformStore {
@@ -56,7 +60,12 @@ interface PlatformStore {
   // Cart
   cart: CartItem[];
   addToCart: (productId: string) => void;
-  addToCartWithQty: (productId: string, qty: number, unit?: string) => void;
+  addToCartWithQty: (
+    productId: string,
+    qty: number,
+    unit?: string,
+    fallback?: { name: string; availability?: string }
+  ) => void;
   updateCartQty: (index: number, qty: number) => void;
   removeCartItem: (index: number) => void;
   clearCart: () => void;
@@ -158,7 +167,34 @@ export const usePlatformStore = create<PlatformStore>()(
     (set, get) => ({
       // Current User
       user: emptyUser,
-      setUser: (user) => set({ user }),
+      setUser: (user) => {
+        const prev = get().user;
+        const switchedAccount =
+          Boolean(prev?.id && user?.id && prev.id !== user.id) ||
+          Boolean(
+            prev?.email &&
+              user?.email &&
+              prev.email.toLowerCase() !== user.email.toLowerCase()
+          );
+        if (switchedAccount) {
+          _activeSyncPromise = null;
+          _lastSyncAt = 0;
+          _lastSyncToken = '';
+          set({
+            user,
+            cart: [],
+            orders: [],
+            buyers: [],
+            documents: [],
+            notifications: [],
+            adminActivity: [],
+            hasSynced: false,
+            isSyncing: false,
+          });
+        } else {
+          set({ user });
+        }
+      },
       logout: () => {
         _activeSyncPromise = null;
         _lastSyncAt = 0;
@@ -209,15 +245,21 @@ export const usePlatformStore = create<PlatformStore>()(
           };
         });
       },
-      addToCartWithQty: (productId, qty, unit = 'Cartons') => {
+      addToCartWithQty: (productId, qty, unit = 'Cartons', fallback) => {
         const product = get().products.find((p) => p.id === productId);
-        if (!product || isProductOutOfStock(product)) return;
+        if (product) {
+          if (isProductOutOfStock(product)) return;
+        } else if (!fallback || isProductOutOfStock({ availability: fallback.availability })) {
+          return;
+        }
+        const safeQty = qty > 0 ? Math.floor(qty) : 1;
+        const resolvedName = product?.name || fallback?.name || 'Agricultural Produce';
         set((state) => {
           const existing = state.cart.find((c) => c.productId === productId);
           if (existing) {
             return {
               cart: state.cart.map((c) =>
-                c.productId === productId ? { ...c, qty: c.qty + qty } : c
+                c.productId === productId ? { ...c, qty: c.qty + safeQty } : c
               ),
             };
           }
@@ -225,10 +267,10 @@ export const usePlatformStore = create<PlatformStore>()(
             cart: [
               ...state.cart,
               {
-                productId: product.id,
-                name: product.name,
-                unit: unit || 'Cartons',
-                qty: qty > 0 ? qty : 100,
+                productId,
+                name: resolvedName,
+                unit: unit || product?.packaging || 'Cartons',
+                qty: safeQty,
                 priceLabel: 'Quote on Proforma',
               },
             ],
@@ -627,7 +669,15 @@ export const usePlatformStore = create<PlatformStore>()(
 
         _lastSyncToken = token;
         if (tokenChanged) {
-          set({ hasSynced: false, isSyncing: true });
+          set({
+            orders: [],
+            buyers: [],
+            documents: [],
+            notifications: [],
+            adminActivity: [],
+            hasSynced: false,
+            isSyncing: true,
+          });
         } else {
           set({ isSyncing: true });
         }

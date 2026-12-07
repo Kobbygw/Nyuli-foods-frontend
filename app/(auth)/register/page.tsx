@@ -6,7 +6,12 @@ import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
-import { clearLocalAuthState, hasValidClientSession, setClientSessionCookies } from '@/lib/auth';
+import {
+  clearLocalAuthState,
+  hasValidClientSession,
+  isSafeInternalRedirect,
+  setClientSessionCookies,
+} from '@/lib/auth';
 import {
   ArrowLeft,
   Loader2,
@@ -169,11 +174,18 @@ export default function RegisterPage() {
             emailVerified: authData.user.email_verified ?? false,
           };
 
-          setClientSessionCookies(authData.access_token, userObj.role);
+          setClientSessionCookies(authData.access_token, userObj.role, 86400);
           setUser(userObj);
-          void syncFromBackend();
+          void syncFromBackend(true);
           showToast('Welcome to NYULI Foods! Your buyer account is active.');
-          router.push('/portal/dashboard');
+          const redirectParam =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('redirect') || ''
+              : '';
+          const nextDest = isSafeInternalRedirect(redirectParam, userObj.role)
+            ? redirectParam
+            : '/portal/dashboard';
+          router.push(nextDest);
           return;
         } catch {
           showToast('Account registered successfully! Please sign in with your credentials.');

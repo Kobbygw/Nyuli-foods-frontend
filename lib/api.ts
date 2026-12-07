@@ -23,6 +23,22 @@ import {
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
+function readBrowserAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromCookie = document.cookie
+    .split('; ')
+    .find((row) => row.startsWith('nyuli_access_token='))
+    ?.split('=')[1];
+  if (fromCookie) return fromCookie;
+  try {
+    const fromSession = sessionStorage.getItem('nyuli_access_token');
+    if (fromSession) return fromSession;
+  } catch {
+    // Non-blocking
+  }
+  return localStorage.getItem('nyuli_access_token') || null;
+}
+
 async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
@@ -31,14 +47,9 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
     headers.set('Content-Type', 'application/json');
   }
 
-  // Attach JWT Bearer token from localStorage or cookie for cross-origin API calls
+  // Attach JWT Bearer token from cookie / sessionStorage / localStorage for cross-origin API calls
   if (typeof window !== 'undefined' && !headers.has('Authorization')) {
-    const token =
-      localStorage.getItem('nyuli_access_token') ||
-      document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('nyuli_access_token='))
-        ?.split('=')[1];
+    const token = readBrowserAccessToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
@@ -104,12 +115,7 @@ async function downloadProtectedBlob(endpoint: string, fallbackFilename: string)
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
   const headers = new Headers();
   if (typeof window !== 'undefined') {
-    const token =
-      localStorage.getItem('nyuli_access_token') ||
-      document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('nyuli_access_token='))
-        ?.split('=')[1];
+    const token = readBrowserAccessToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
@@ -1011,12 +1017,7 @@ export const api = {
 
       const headers = new Headers();
       if (typeof window !== 'undefined') {
-        const token =
-          localStorage.getItem('nyuli_access_token') ||
-          document.cookie
-            .split('; ')
-            .find((row) => row.startsWith('nyuli_access_token='))
-            ?.split('=')[1];
+        const token = readBrowserAccessToken();
         if (token) headers.set('Authorization', `Bearer ${token}`);
       }
 

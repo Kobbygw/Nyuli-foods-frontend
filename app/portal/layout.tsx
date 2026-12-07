@@ -18,11 +18,31 @@ export default function BuyerPortalLayout({
   children: React.ReactNode;
 }) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [routeRefreshing, setRouteRefreshing] = useState(true);
   const pathname = usePathname();
   const { sidebarCollapsed, hasSynced, syncFromBackend } = usePlatformStore();
 
+  // Trigger a fresh live backend sync on every Buyer Portal sidebar/page navigation
   useEffect(() => {
-    void syncFromBackend();
+    let active = true;
+    setRouteRefreshing(true);
+    syncFromBackend(true).finally(() => {
+      if (active) setRouteRefreshing(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [pathname, syncFromBackend]);
+
+  // Silently refresh data when switching back to this browser tab
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromBackend(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [syncFromBackend]);
 
   const getPageTitle = (path: string): string => {
@@ -82,7 +102,7 @@ export default function BuyerPortalLayout({
             onOpenMobileMenu={() => setMobileDrawerOpen(true)}
           />
           <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto overflow-x-clip">
-            {hasSynced ? (
+            {hasSynced && !routeRefreshing ? (
               <>
                 <EmailVerificationBanner />
                 {children}

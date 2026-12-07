@@ -380,6 +380,9 @@ export default function CheckoutPage() {
       if (shouldRedirectPaystack) {
         try {
           const init = await api.payments.initializePaystack(order.id);
+          if (!/^https:\/\//i.test(init.authorizationUrl || '')) {
+            throw new Error('Invalid Paystack checkout URL returned by server.');
+          }
           showToast(`Order ${order.id} created — redirecting to Paystack MoMo Checkout...`);
           window.location.assign(init.authorizationUrl);
           return;
@@ -598,12 +601,12 @@ export default function CheckoutPage() {
                     <span className="text-[12.5px] text-ink-secondary">Cartons:</span>
                     <input
                       type="number"
-                      min={caps.minCartonQty}
-                      step={caps.cartonStep}
+                      min={1}
+                      step={1}
                       max={caps.maxCartonQty ?? undefined}
                       value={item.qty}
                       onChange={(e) =>
-                        updateCartQty(idx, Math.max(1, Number(e.target.value) || 1))
+                        updateCartQty(idx, Math.max(1, Math.floor(Number(e.target.value)) || 1))
                       }
                       className="input-field w-24 text-center tabular-nums font-semibold"
                     />

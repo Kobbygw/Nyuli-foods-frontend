@@ -440,9 +440,16 @@ export default function AdminAuditLogsPage() {
                 const href = resolveResourceHref(entry);
                 return (
                   <div key={entry.id}>
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setExpandedId(isExpanded ? null : entry.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setExpandedId(isExpanded ? null : entry.id);
+                        }
+                      }}
                       className="w-full text-left p-4 space-y-2 hover:bg-offwhite/50 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -474,7 +481,7 @@ export default function AdminAuditLogsPage() {
                           </Link>
                         </div>
                       )}
-                    </button>
+                    </div>
                     {isExpanded && <ChangeDetailsPanel entry={entry} />}
                   </div>
                 );

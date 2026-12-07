@@ -29,15 +29,40 @@ export function decodeJwtPayload(token: string): JwtPayload | null {
   }
 }
 
-export function getClientAccessToken(): string | null {
+export function isSafeInternalRedirect(path: string, role?: string): boolean {
+  if (!path || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+    return false;
+  }
+  try {
+    const parsed = new URL(path, 'https://nyulifoods.local');
+    if (parsed.origin !== 'https://nyulifoods.local') return false;
+    if (role === 'buyer' && parsed.pathname.startsWith('/admin')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readCookieToken(): string | null {
   if (typeof window === 'undefined') return null;
-  const fromStorage = localStorage.getItem('nyuli_access_token');
-  if (fromStorage) return fromStorage;
   const fromCookie = document.cookie
     .split('; ')
     .find((row) => row.startsWith('nyuli_access_token='))
     ?.split('=')[1];
   return fromCookie || null;
+}
+
+export function getClientAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromCookie = readCookieToken();
+  if (fromCookie) return fromCookie;
+  try {
+    const fromSession = sessionStorage.getItem('nyuli_access_token');
+    if (fromSession) return fromSession;
+  } catch {
+    // Non-blocking
+  }
+  return localStorage.getItem('nyuli_access_token') || null;
 }
 
 export function isJwtExpired(token: string, skewSeconds = 5): boolean {
@@ -48,9 +73,10 @@ export function isJwtExpired(token: string, skewSeconds = 5): boolean {
 }
 
 export function hasValidClientSession(): boolean {
-  const token = getClientAccessToken();
-  if (!token) return false;
-  return !isJwtExpired(token);
+  // Require the cookie that middleware inspects so client & server never enter a redirect loop
+  const cookieToken = readCookieToken();
+  if (!cookieToken) return false;
+  return !isJwtExpired(cookieToken);
 }
 
 export function emitSessionExpired(reason?: string) {
@@ -82,7 +108,22 @@ export function setClientSessionCookies(
       ? `; max-age=${maxAgeSeconds}`
       : '';
   if (accessToken) {
-    localStorage.setItem('nyuli_access_token', accessToken);
+    if (typeof maxAgeSeconds === 'number' && maxAgeSeconds > 0) {
+      localStorage.setItem('nyuli_access_token', accessToken);
+      try {
+        sessionStorage.removeItem('nyuli_access_token');
+      } catch {
+        // Non-blocking
+      }
+    } else {
+      // Session-only login ("Remember me" unchecked): keep token out of persistent localStorage
+      localStorage.removeItem('nyuli_access_token');
+      try {
+        sessionStorage.setItem('nyuli_access_token', accessToken);
+      } catch {
+        // Non-blocking
+      }
+    }
     document.cookie = `nyuli_access_token=${accessToken}; path=/${maxAgePart}; SameSite=Lax${secureFlag}`;
   }
 }
@@ -103,6 +144,12 @@ export function clearLocalAuthState() {
   document.cookie = `nyuli_session=; expires=${pastDate}; max-age=0;`;
 
   localStorage.removeItem('nyuli_access_token');
+  localStorage.removeItem('nyuli_buyer_notif_prefs');
+  try {
+    sessionStorage.removeItem('nyuli_access_token');
+  } catch {
+    // Non-blocking
+  }
   try {
     const stored = localStorage.getItem('nyuli-platform-storage');
     if (stored) {

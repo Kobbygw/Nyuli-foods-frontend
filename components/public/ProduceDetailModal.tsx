@@ -290,26 +290,43 @@ export function ProduceDetailModal({
               </>
             ) : (
               <>
+                {onAddToCart && (
+                  isProductOutOfStock(activeProduct) ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="flex-1 bg-offwhite border border-hairline text-ink-muted text-[13px] font-medium py-2.5 px-4 rounded-xl inline-flex items-center justify-center gap-2 cursor-not-allowed"
+                    >
+                      <span>Currently Out of Stock</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleAdd}
+                      className="flex-1 bg-forest hover:bg-forest-dark text-white text-[13px] sm:text-[13.5px] font-semibold py-2.5 px-4 rounded-xl transition-all inline-flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]"
+                    >
+                      <ShoppingCart className="w-4 h-4" />
+                      <span>Add to Cart</span>
+                    </button>
+                  )
+                )}
                 <button
                   type="button"
                   onClick={handleInquire}
-                  className="flex-1 bg-forest hover:bg-forest-dark text-white text-[13px] sm:text-[13.5px] font-medium py-2.5 px-4 rounded-xl transition-all inline-flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]"
+                  className={
+                    onAddToCart
+                      ? 'py-2.5 px-4 rounded-xl border border-forest text-forest hover:bg-sage/40 text-[13px] font-medium transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer'
+                      : 'flex-1 bg-forest hover:bg-forest-dark text-white text-[13px] sm:text-[13.5px] font-medium py-2.5 px-4 rounded-xl transition-all inline-flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]'
+                  }
                 >
                   <Send className="w-4 h-4" />
-                  <span>Request Official Quotation</span>
+                  <span>{onAddToCart ? 'Request Bulk Quote' : 'Request Official Quotation'}</span>
                 </button>
                 <SpecSheetDownloadButton
                   productId={activeProduct.id}
                   productName={activeProduct.name}
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl border border-hairline text-ink text-[12.5px] font-medium hover:border-forest hover:bg-offwhite transition-colors cursor-pointer"
                 />
-                <Link
-                  href="/login"
-                  className="text-center py-2.5 px-4 rounded-xl border border-hairline text-ink text-[13px] font-medium hover:border-forest hover:bg-offwhite transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5 text-forest" />
-                  <span>Buyer Portal</span>
-                </Link>
               </>
             )}
           </div>

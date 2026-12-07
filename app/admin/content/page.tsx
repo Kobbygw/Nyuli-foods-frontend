@@ -149,7 +149,7 @@ export default function AdminContentPage() {
   const handleSyncContent = async () => {
     setSyncing(true);
     try {
-      await syncFromBackend();
+      await syncFromBackend(true);
       showToast('Live public site content synchronized from database.');
     } catch {
       showToast('Failed to reach backend API.', 'error');

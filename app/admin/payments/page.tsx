@@ -143,6 +143,7 @@ export default function AdminPaymentsLedgerPage() {
   const { showToast } = useToast();
 
   const [ledger, setLedger] = useState<AdminPaymentLedgerResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -165,6 +166,7 @@ export default function AdminPaymentsLedgerPage() {
 
   const fetchLedger = useCallback(async () => {
     setRefreshing(true);
+    setLoadError(null);
     try {
       const data = await api.payments.getAdminLedger({
         status: statusFilter,
@@ -176,6 +178,7 @@ export default function AdminPaymentsLedgerPage() {
       setLedger(data);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to load payments ledger.';
+      setLoadError(msg);
       showToast(msg, 'error');
     } finally {
       setInitialLoading(false);
@@ -234,8 +237,30 @@ export default function AdminPaymentsLedgerPage() {
     setPage(1);
   };
 
-  if (initialLoading || !ledger) {
+  if (initialLoading) {
     return <PortalLoader />;
+  }
+
+  if (!ledger) {
+    return (
+      <div className="bg-white border border-hairline rounded p-8 text-center max-w-[560px] mx-auto my-8 space-y-3 shadow-2xs">
+        <p className="font-heading font-semibold text-[16px] text-ink">
+          Unable to Load Payments Ledger
+        </p>
+        <p className="text-[13.5px] text-ink-secondary">
+          {loadError || 'Could not retrieve financial ledger data from the server.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => void fetchLedger()}
+          disabled={refreshing}
+          className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors disabled:opacity-50 cursor-pointer"
+        >
+          <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
+          <span>{refreshing ? 'Retrying...' : 'Retry'}</span>
+        </button>
+      </div>
+    );
   }
 
   const startIdx = ledger.total === 0 ? 0 : (ledger.page - 1) * ledger.pageSize + 1;

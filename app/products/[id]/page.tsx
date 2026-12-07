@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { PublicFooter } from '@/components/public/PublicFooter';
 import { ProductQuoteButton } from '@/components/public/ProductQuoteButton';
+import { ProductAddToCartButton } from '@/components/public/ProductAddToCartButton';
 import { SpecSheetDownloadButton } from '@/components/public/SpecSheetDownloadButton';
 import { Badge } from '@/components/ui/Badge';
 import { SITE_NAME, SITE_URL, fetchPublicProductById } from '@/lib/seo';
@@ -203,6 +204,12 @@ async function ProductDetailContent({ id }: { id: string }) {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
+                <ProductAddToCartButton
+                  productId={product.id}
+                  productName={product.name}
+                  packaging={product.packaging}
+                  availability={product.availability}
+                />
                 <ProductQuoteButton productName={product.name} />
                 <SpecSheetDownloadButton productId={product.id} productName={product.name} />
               </div>

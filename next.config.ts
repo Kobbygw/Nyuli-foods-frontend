@@ -22,7 +22,7 @@ const cspDirectives = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "img-src 'self' data: blob: https:",
+  "img-src 'self' data: blob: https: " + backendBaseUrl,
   `connect-src 'self' ${backendBaseUrl}`,
   "frame-ancestors 'none'",
   "object-src 'none'",

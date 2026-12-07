@@ -52,7 +52,7 @@ export default function AdminDashboardPage() {
   const handleManualSync = useCallback(async () => {
     setSyncing(true);
     try {
-      await syncFromBackend();
+      await syncFromBackend(true);
       try {
         const inqData = await api.inquiries.list();
         setInquiries(Array.isArray(inqData) ? inqData : []);
@@ -162,12 +162,14 @@ export default function AdminDashboardPage() {
     missingDocsOrders.length +
     (marketFilter === 'domestic' ? 0 : newInquiries.length);
 
-  // Active dispatches (domestic road or international freight)
+  // Active dispatches (in-flight domestic road or international freight; excludes Delivered & Cancelled)
   const activeDispatches = scopedOrders.filter(
     (o) =>
-      o.statusLabel === 'Dispatched' ||
-      o.statusLabel === 'In Transit' ||
-      Boolean(o.logistics?.carrier || o.logistics?.containerNo || o.logistics?.trackingRef)
+      o.statusLabel !== 'Delivered' &&
+      o.statusLabel !== 'Cancelled' &&
+      (o.statusLabel === 'Dispatched' ||
+        o.statusLabel === 'In Transit' ||
+        Boolean(o.logistics?.carrier || o.logistics?.containerNo || o.logistics?.trackingRef))
   );
 
   return (
@@ -289,7 +291,7 @@ export default function AdminDashboardPage() {
               </div>
               <div className="flex items-baseline gap-2 mt-0.5">
                 <span className="font-heading font-semibold text-[15px] text-ink tabular-nums">
-                  {orders.filter((o) => o.statusLabel !== 'Delivered').length} Open
+                  {orders.filter((o) => o.statusLabel !== 'Delivered' && o.statusLabel !== 'Cancelled').length} Open
                 </span>
                 <span className="text-[11px] text-ink-secondary truncate">
                   {orders.length} total

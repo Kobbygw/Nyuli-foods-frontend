@@ -95,9 +95,22 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/login' || pathname === '/register') {
     if (isAuthenticated) {
       const redirectParam = request.nextUrl.searchParams.get('redirect');
-      if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
-        if (!(userRole === 'buyer' && redirectParam.startsWith('/admin'))) {
-          return NextResponse.redirect(new URL(redirectParam, request.url));
+      if (
+        redirectParam &&
+        redirectParam.startsWith('/') &&
+        !redirectParam.startsWith('//') &&
+        !redirectParam.includes('\\')
+      ) {
+        try {
+          const parsedTarget = new URL(redirectParam, request.url);
+          if (
+            parsedTarget.origin === new URL(request.url).origin &&
+            !(userRole === 'buyer' && parsedTarget.pathname.startsWith('/admin'))
+          ) {
+            return NextResponse.redirect(parsedTarget);
+          }
+        } catch {
+          // Ignore malformed redirect targets
         }
       }
       const destination = userRole === 'admin' ? '/admin/dashboard' : '/portal/dashboard';

@@ -27,7 +27,10 @@ export default function BuyerShipmentsPage() {
   const activeBuyerId = user.buyerId || currentBuyer?.id;
   const myShipments = orders.filter(
     (o) =>
-      (o.buyerId === activeBuyerId || (user.company && o.buyerCompany === user.company)) &&
+      (activeBuyerId
+        ? o.buyerId === activeBuyerId
+        : Boolean(user.company && o.buyerCompany === user.company)) &&
+      (o.statusLabel || '').trim().toLowerCase() !== 'cancelled' &&
       (o.milestoneIndex >= 3 ||
         o.statusLabel === 'Dispatched' ||
         o.statusLabel === 'In Transit' ||
@@ -37,7 +40,7 @@ export default function BuyerShipmentsPage() {
   const handleManualSync = async () => {
     setSyncing(true);
     try {
-      await syncFromBackend();
+      await syncFromBackend(true);
       showToast('Deliveries and shipments refreshed.');
     } catch {
       showToast('Failed to refresh shipments.', 'error');

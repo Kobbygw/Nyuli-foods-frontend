@@ -126,28 +126,37 @@ export default function OrderTrackingPage() {
       });
   }, [id, showToast]);
 
-  const attemptedFetchIdRef = React.useRef<string | null>(null);
-
+  // Always fetch live order state from backend on navigation/mount
   useEffect(() => {
     if (!id) return;
-    const existing = orders.find((o) => o.id === id);
-    if (existing) {
-      setFetchedOrder(existing);
-      return;
+    let active = true;
+    const cached = usePlatformStore.getState().orders.find((o) => o.id === id);
+    if (!cached) {
+      setLoading(true);
+    } else {
+      setFetchedOrder(cached);
     }
-    if (attemptedFetchIdRef.current === id) return;
-    attemptedFetchIdRef.current = id;
-    setLoading(true);
     api.orders
       .get(id)
       .then((o) => {
-        if (o && o.id) setFetchedOrder(o);
+        if (!active || !o || !o.id) return;
+        setFetchedOrder(o);
+        usePlatformStore.setState((state) => ({
+          orders: state.orders.some((item) => item.id === o.id)
+            ? state.orders.map((item) => (item.id === o.id ? o : item))
+            : [o, ...state.orders],
+        }));
       })
       .catch(() => {
-        // Order not found or inaccessible; do not loop syncFromBackend
+        // Order not found or inaccessible
       })
-      .finally(() => setLoading(false));
-  }, [id, orders]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const order = fetchedOrder || orders.find((o) => o.id === id);
   const currentBuyer = buyers.find(
@@ -725,6 +734,9 @@ export default function OrderTrackingPage() {
                       setInitiatingPaystack(true);
                       try {
                         const init = await api.payments.initializePaystack(order.id, overrideAmt);
+                        if (!/^https:\/\//i.test(init.authorizationUrl || '')) {
+                          throw new Error('Invalid Paystack checkout URL returned by server.');
+                        }
                         window.location.assign(init.authorizationUrl);
                       } catch (err: unknown) {
                         showToast(

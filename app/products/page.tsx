@@ -11,22 +11,34 @@ import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
 import { QuoteRequestForm } from '@/components/public/QuoteRequestForm';
 import { Product } from '@/types';
 import { formatPublicProductPricing } from '@/lib/pricing';
-import { ArrowRight, Filter, Search, X, Package } from 'lucide-react';
+import { isProductOutOfStock } from '@/lib/utils';
+import { dispatchOpenPublicCart } from '@/components/public/PublicCartDrawer';
+import { ArrowRight, Filter, Search, X, Package, ShoppingCart } from 'lucide-react';
 
 export default function ProductsPublicPage() {
-  const { products } = usePlatformStore();
+  const { products, addToCartWithQty, syncFromBackend } = usePlatformStore();
 
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   useEffect(() => {
+    void syncFromBackend();
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const qParam = params.get('q');
     if (qParam) {
       Promise.resolve().then(() => setSearchQuery(qParam));
     }
-  }, []);
+  }, [syncFromBackend]);
+
+  const handlePublicAddToCart = (prod: Product) => {
+    if (isProductOutOfStock(prod)) return;
+    addToCartWithQty(prod.id, 1, prod.packaging || 'Cartons', {
+      name: prod.name,
+      availability: prod.availability,
+    });
+    dispatchOpenPublicCart();
+  };
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
 
@@ -222,25 +234,49 @@ export default function ProductsPublicPage() {
                       </div>
                     </div>
 
-                    <div className="pt-3.5 mt-3 border-t border-hairline flex items-center justify-between text-[12.5px]">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenQuote(p.name);
-                        }}
-                        className="text-ink-secondary hover:text-forest font-medium"
-                      >
-                        Request Quote
-                      </button>
-                      <Link
-                        href={`/products/${encodeURIComponent(p.id)}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-forest font-semibold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform hover:underline"
-                      >
-                        <span>Full Specs</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
+                    <div className="pt-3.5 mt-3 border-t border-hairline space-y-2.5 text-[12.5px]">
+                      {isProductOutOfStock(p) ? (
+                        <button
+                          type="button"
+                          disabled
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full py-2 px-3 rounded bg-offwhite border border-hairline text-ink-muted font-medium cursor-not-allowed"
+                        >
+                          Currently Out of Stock
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handlePublicAddToCart(p);
+                          }}
+                          className="w-full py-2 px-3 rounded bg-forest hover:bg-forest-dark text-white font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                          <span>Add to Cart</span>
+                        </button>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenQuote(p.name);
+                          }}
+                          className="text-ink-secondary hover:text-forest font-medium cursor-pointer"
+                        >
+                          Request Bulk Quote
+                        </button>
+                        <Link
+                          href={`/products/${encodeURIComponent(p.id)}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-forest font-semibold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform hover:underline"
+                        >
+                          <span>Full Specs</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -345,6 +381,10 @@ export default function ProductsPublicPage() {
         isOpen={Boolean(inspectProduct)}
         onClose={() => setInspectProduct(null)}
         onInquire={(name) => handleOpenQuote(name)}
+        onAddToCart={(prod) => {
+          setInspectProduct(null);
+          handlePublicAddToCart(prod);
+        }}
       />
 
       <PublicFooter />

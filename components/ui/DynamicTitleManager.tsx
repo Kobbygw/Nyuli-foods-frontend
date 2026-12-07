@@ -124,6 +124,12 @@ export function getBaseTitleForPath(
   if (pathname === '/admin/orders') {
     return 'Trade Orders & Export Ledger — Admin | NYULI Foods';
   }
+  if (pathname === '/admin/payments') {
+    return 'Payments & Finance Ledger — Admin | NYULI Foods';
+  }
+  if (pathname === '/admin/audit-logs') {
+    return 'Audit Logs — Admin | NYULI Foods';
+  }
   if (pathname.startsWith('/admin/buyers/')) {
     const id = pathname.replace('/admin/buyers/', '').split('/')[0];
     const buyer = store?.buyers?.find((b) => b.id === id);

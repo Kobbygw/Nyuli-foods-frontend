@@ -82,7 +82,7 @@ export default function BuyerSettingsPage() {
         port: upgradeTarget === 'international_company' ? upgradePort.trim() : undefined,
         website: upgradeWebsite.trim(),
       });
-      await syncFromBackend();
+      await syncFromBackend(true);
       showToast(
         upgradeTarget === 'ghana_company'
           ? 'Your account has been upgraded to a Ghana Wholesale Company Account!'
@@ -583,18 +583,19 @@ export default function BuyerSettingsPage() {
                 <label className="block text-[12.5px] font-medium text-ink mb-1">
                   City / Town
                 </label>
-                <select
+                <input
+                  type="text"
+                  list="ghana-cities-settings"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Accra, Kumasi, East Legon..."
                   className="input-field"
-                >
-                  <option value="">Select city / town...</option>
+                />
+                <datalist id="ghana-cities-settings">
                   {GHANA_MAJOR_CITIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
+                    <option key={c} value={c} />
                   ))}
-                </select>
+                </datalist>
               </div>
               <div>
                 <label className="block text-[12.5px] font-medium text-ink mb-1">

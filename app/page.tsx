@@ -8,10 +8,12 @@ import { Badge } from '@/components/ui/Badge';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { PublicFooter } from '@/components/public/PublicFooter';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
+import { dispatchOpenPublicCart } from '@/components/public/PublicCartDrawer';
 import { QuoteRequestForm } from '@/components/public/QuoteRequestForm';
 import { Modal } from '@/components/ui/Modal';
 import { Product } from '@/types';
 import { formatPublicProductPricing } from '@/lib/pricing';
+import { isProductOutOfStock } from '@/lib/utils';
 import {
   ArrowRight,
   ShieldCheck,
@@ -49,7 +51,7 @@ const HERO_IMAGES = [
 
 export default function HomePage() {
   const router = useRouter();
-  const { products, siteContent, syncFromBackend } = usePlatformStore();
+  const { products, siteContent, addToCartWithQty, syncFromBackend } = usePlatformStore();
 
   const [activeHeroImg, setActiveHeroImg] = useState(0);
 
@@ -152,18 +154,38 @@ export default function HomePage() {
                 {hero.description}
               </p>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
-                <Link
-                  href={hero.primaryCtaLink || '/portal/catalog'}
-                  className="bg-gold hover:bg-gold-hover text-forest-dark font-semibold text-[14.5px] px-7 py-3.5 rounded transition-colors text-center shadow-sm"
-                >
-                  {hero.primaryCtaText || 'Order for Delivery in Ghana'}
-                </Link>
-                <a
-                  href={hero.secondaryCtaLink || '#export-inquiry'}
-                  className="border border-white/70 hover:border-white hover:bg-white/10 text-white font-medium text-[14.5px] px-7 py-3.5 rounded transition-colors text-center backdrop-blur-xs"
-                >
-                  {hero.secondaryCtaText || 'Request International Export'}
-                </a>
+                {(() => {
+                  const sanitizeCtaHref = (raw: string | undefined, fallback: string) => {
+                    const v = (raw || '').trim();
+                    if (!v) return fallback;
+                    if (
+                      v.startsWith('/') ||
+                      v.startsWith('#') ||
+                      /^https?:\/\//i.test(v)
+                    ) {
+                      return v;
+                    }
+                    return fallback;
+                  };
+                  const primaryHref = sanitizeCtaHref(hero.primaryCtaLink, '/portal/catalog');
+                  const secondaryHref = sanitizeCtaHref(hero.secondaryCtaLink, '#export-inquiry');
+                  return (
+                    <>
+                      <Link
+                        href={primaryHref}
+                        className="bg-gold hover:bg-gold-hover text-forest-dark font-semibold text-[14.5px] px-7 py-3.5 rounded transition-colors text-center shadow-sm"
+                      >
+                        {hero.primaryCtaText || 'Order for Delivery in Ghana'}
+                      </Link>
+                      <a
+                        href={secondaryHref}
+                        className="border border-white/70 hover:border-white hover:bg-white/10 text-white font-medium text-[14.5px] px-7 py-3.5 rounded transition-colors text-center backdrop-blur-xs"
+                      >
+                        {hero.secondaryCtaText || 'Request International Export'}
+                      </a>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -816,6 +838,15 @@ export default function HomePage() {
           isOpen={Boolean(selectedProduce)}
           onClose={() => setSelectedProduce(null)}
           onInquire={handleInquireProduct}
+          onAddToCart={(prod) => {
+            if (isProductOutOfStock(prod)) return;
+            addToCartWithQty(prod.id, 1, prod.packaging || 'Cartons', {
+              name: prod.name,
+              availability: prod.availability,
+            });
+            setSelectedProduce(null);
+            dispatchOpenPublicCart();
+          }}
         />
 
         {/* Quote Request Modal */}

@@ -54,7 +54,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
   const handleManualSync = async () => {
     setSyncing(true);
     try {
-      await syncFromBackend();
+      await syncFromBackend(true);
       showToast('Consignments directory refreshed from live database.');
     } catch {
       showToast('Failed to refresh consignments.', 'error');
@@ -110,7 +110,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
       ? DOMESTIC_DELIVERY_METHODS[0]
       : selectedBuyerCaps.isIndividual
       ? 'Air Freight Cold-Chain Express'
-      : '');
+      : 'FOB Port of Tema');
   const previewCartons = Math.max(
     1,
     Math.floor(Number(createCartons) || selectedBuyerCaps.defaultCartonQty)
@@ -118,10 +118,28 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
   const createLinePreview = useMemo(
     () =>
       selectedProduct
-        ? calculateProductLine(selectedProduct, previewCartons, selectedBuyerCaps.currency)
+        ? calculateProductLine(
+            selectedProduct,
+            previewCartons,
+            selectedBuyerCaps.currency,
+            selectedBuyerCaps.canAccessWholesalePricing
+          )
         : null,
-    [selectedProduct, previewCartons, selectedBuyerCaps.currency]
+    [
+      selectedProduct,
+      previewCartons,
+      selectedBuyerCaps.currency,
+      selectedBuyerCaps.canAccessWholesalePricing,
+    ]
   );
+
+  // Sync default city/destination into editable inputs when modal opens or active buyer changes
+  useEffect(() => {
+    if (!isCreateOpen || !selectedBuyer) return;
+    setCreateRegion(selectedBuyer.region || GHANA_REGIONS[0]);
+    setCreateCity(selectedBuyer.city || '');
+    setCreateDestination(selectedBuyer.port || selectedBuyer.country || '');
+  }, [isCreateOpen, selectedBuyer?.id]);
 
   const tabs = [
     { label: 'All Orders', key: 'ALL' },
@@ -886,7 +904,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                   <input
                     type="text"
                     required
-                    value={createCity || selectedBuyer?.city || ''}
+                    value={createCity}
                     onChange={(e) => setCreateCity(e.target.value)}
                     className="input-field w-full text-[13px]"
                     placeholder="Enter delivery city"
@@ -925,7 +943,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                   <input
                     type="text"
                     required
-                    value={createDestination || selectedBuyer?.port || ''}
+                    value={createDestination}
                     onChange={(e) => setCreateDestination(e.target.value)}
                     placeholder={
                       selectedBuyerCaps.isIndividual

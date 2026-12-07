@@ -33,13 +33,22 @@ export default function ProductDetailPage() {
   const [loadingProduct, setLoadingProduct] = useState(false);
 
   useEffect(() => {
-    if (!id || storeProduct) return;
+    if (!id) return;
     let active = true;
-    setLoadingProduct(true);
+    if (!storeProduct) {
+      setLoadingProduct(true);
+    }
     api.products
       .get(id)
       .then((p) => {
-        if (active && p?.id) setFetchedProduct(p);
+        if (active && p?.id) {
+          setFetchedProduct(p);
+          usePlatformStore.setState((state) => ({
+            products: state.products.some((item) => item.id === p.id)
+              ? state.products.map((item) => (item.id === p.id ? p : item))
+              : [p, ...state.products],
+          }));
+        }
       })
       .catch(() => {
         // Product not found
@@ -50,9 +59,9 @@ export default function ProductDetailPage() {
     return () => {
       active = false;
     };
-  }, [id, storeProduct]);
+  }, [id]);
 
-  const product = storeProduct || fetchedProduct;
+  const product = fetchedProduct?.id === id ? fetchedProduct : storeProduct;
   usePageTitle(product ? `${product.name} — Wholesale Catalog` : 'Produce Details');
 
   const [selectedImgState, setSelectedImgState] = useState<{
@@ -305,22 +314,35 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
-      {/* Specification & Cold Chain Protocol Blocks */}
+      {/* Specification & Cold Chain Protocol Blocks (4-Tier Aware) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="bg-white border border-hairline rounded p-6">
           <h3 className="font-heading font-semibold text-[15.5px] text-ink mb-2">
             Storage &amp; Cold-Chain Protocols
           </h3>
           <p className="text-[13.5px] text-ink-secondary leading-relaxed">
-            {product.storage} Continuous reefer monitoring maintained from blast freezing at the processing plant through to container stuffing at the Port of Tema.
+            {product.storage}{' '}
+            {caps.isDomestic
+              ? 'Continuous cold-chain temperature monitoring is maintained from our Kumasi packhouse through refrigerated road delivery across Ghana.'
+              : caps.isIndividual
+              ? 'Insulated cold-chain packaging and express air-freight handling maintain freshness from our Kumasi packhouse to your destination.'
+              : 'Continuous reefer monitoring maintained from blast freezing at the processing plant through to container stuffing at the Port of Tema.'}
           </p>
         </div>
         <div className="bg-white border border-hairline rounded p-6">
           <h3 className="font-heading font-semibold text-[15.5px] text-ink mb-2">
-            Export Documentation &amp; Compliance
+            {caps.isDomestic
+              ? 'Invoices & Delivery Documentation'
+              : caps.isIndividual
+              ? 'Order Receipt & Air-Parcel Dispatch'
+              : 'Export Documentation & Compliance'}
           </h3>
           <p className="text-[13.5px] text-ink-secondary leading-relaxed">
-            Every export consignment is accompanied by a Commercial Invoice, Packing List, Phytosanitary Certificate issued by Ghana PPRSD, and Ocean Bill of Lading.
+            {caps.isDomestic
+              ? 'Every domestic order includes an itemized Ghana invoice, packing list, and delivery receipt available directly in your Buyer Portal.'
+              : caps.isIndividual
+              ? 'Every air-parcel order includes an itemized order invoice, packing list, and air waybill tracking reference in your portal.'
+              : 'Every export consignment is accompanied by a Commercial Invoice, Packing List, Phytosanitary Certificate issued by Ghana PPRSD, and Ocean Bill of Lading.'}
           </p>
         </div>
       </div>

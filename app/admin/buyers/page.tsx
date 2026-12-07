@@ -61,7 +61,7 @@ function AdminBuyersContent({ initialQuery }: { initialQuery: string }) {
   const handleManualSync = async () => {
     setSyncing(true);
     try {
-      await syncFromBackend();
+      await syncFromBackend(true);
     } finally {
       setSyncing(false);
     }

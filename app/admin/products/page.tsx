@@ -59,7 +59,7 @@ function AdminProductsContent({ initialQuery }: { initialQuery: string }) {
   const handleRefresh = async () => {
     setSyncing(true);
     try {
-      await syncFromBackend();
+      await syncFromBackend(true);
     } finally {
       setSyncing(false);
     }

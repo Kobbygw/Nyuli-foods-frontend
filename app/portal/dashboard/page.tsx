@@ -43,7 +43,7 @@ export default function BuyerDashboardPage() {
   const handleManualSync = async () => {
     setSyncing(true);
     try {
-      await syncFromBackend();
+      await syncFromBackend(true);
       showToast('Dashboard synchronized.');
     } finally {
       setSyncing(false);
@@ -64,26 +64,30 @@ export default function BuyerDashboardPage() {
     : matchedBuyer?.port || matchedBuyer?.country || 'International';
 
   const activeBuyerId = matchedBuyer?.id || user.buyerId;
-  const myOrders = orders.filter(
-    (o) =>
-      (activeBuyerId && o.buyerId === activeBuyerId) ||
-      (user.company && o.buyerCompany === user.company)
+  const myOrders = orders.filter((o) =>
+    activeBuyerId
+      ? o.buyerId === activeBuyerId
+      : Boolean(user.company && o.buyerCompany === user.company)
   );
 
   const myDocs = documents
     .filter((d) => activeBuyerId && d.buyerId === activeBuyerId)
     .slice(0, 4);
 
-  const activeOrdersCount = myOrders.filter((o) => o.statusLabel !== 'Delivered').length;
-  const inTransitCount = myOrders.filter(
+  const nonCancelledOrders = myOrders.filter(
+    (o) => (o.statusLabel || '').trim().toLowerCase() !== 'cancelled'
+  );
+  const activeOrdersCount = nonCancelledOrders.filter((o) => o.statusLabel !== 'Delivered').length;
+  const inTransitCount = nonCancelledOrders.filter(
     (o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched'
   ).length;
-  const pendingPayCount = myOrders.filter((o) => o.paymentStatus !== 'Paid in Full').length;
-  const completedCount = myOrders.filter((o) => o.statusLabel === 'Delivered').length;
+  const pendingPayCount = nonCancelledOrders.filter((o) => o.paymentStatus !== 'Paid in Full').length;
+  const completedCount = nonCancelledOrders.filter((o) => o.statusLabel === 'Delivered').length;
 
   const spotlight =
-    myOrders.find((o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched') ||
-    myOrders[0];
+    nonCancelledOrders.find((o) => o.statusLabel === 'In Transit' || o.statusLabel === 'Dispatched') ||
+    nonCancelledOrders.find((o) => o.statusLabel !== 'Delivered') ||
+    nonCancelledOrders[0];
 
   const spotlightProfile = spotlight
     ? resolveOrderFulfillment(spotlight, matchedBuyer)

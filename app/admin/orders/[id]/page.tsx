@@ -41,28 +41,38 @@ export default function AdminOrderDetailPage() {
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
-  const attemptedFetchIdRef = React.useRef<string | null>(null);
 
+  // Always fetch live consignment state from backend on navigation/mount
   useEffect(() => {
     if (!id) return;
-    const existing = orders.find((o) => o.id === id);
-    if (existing) {
-      setFetchedOrder(existing);
-      return;
+    let active = true;
+    const cached = usePlatformStore.getState().orders.find((o) => o.id === id);
+    if (!cached) {
+      setLoading(true);
+    } else {
+      setFetchedOrder(cached);
     }
-    if (attemptedFetchIdRef.current === id) return;
-    attemptedFetchIdRef.current = id;
-    setLoading(true);
     api.orders
       .get(id)
       .then((o) => {
-        if (o && o.id) setFetchedOrder(o);
+        if (!active || !o || !o.id) return;
+        setFetchedOrder(o);
+        usePlatformStore.setState((state) => ({
+          orders: state.orders.some((item) => item.id === o.id)
+            ? state.orders.map((item) => (item.id === o.id ? o : item))
+            : [o, ...state.orders],
+        }));
       })
       .catch(() => {
-        // Order not found or inaccessible; avoid infinite re-sync loop
+        // Order not found or inaccessible
       })
-      .finally(() => setLoading(false));
-  }, [id, orders]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const order = fetchedOrder || orders.find((o) => o.id === id);
   const buyer = buyers.find((b) => b.id === order?.buyerId);

@@ -30,8 +30,10 @@ export default function BuyerOrdersPage() {
   const activeBuyerId = user.buyerId || currentBuyer?.id;
   const caps = getBuyerCapabilities(currentBuyer);
 
-  const myOrders = orders.filter(
-    (o) => o.buyerId === activeBuyerId || (user.company && o.buyerCompany === user.company)
+  const myOrders = orders.filter((o) =>
+    activeBuyerId
+      ? o.buyerId === activeBuyerId
+      : Boolean(user.company && o.buyerCompany === user.company)
   );
 
   const trackLabelForMode = (mode: 'domestic_road' | 'air_parcel' | 'ocean_export') => {

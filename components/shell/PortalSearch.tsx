@@ -60,6 +60,20 @@ const ADMIN_ROUTES: QuickRoute[] = [
     keywords: 'orders shipments consignments dispatch tracking fulfillment',
   },
   {
+    id: 'page-admin-payments',
+    title: 'Payments & Finance Ledger',
+    subtitle: 'GHS/USD revenue totals, pending proofs & Paystack ledger',
+    href: '/admin/payments',
+    keywords: 'payments finance ledger paystack momo receipts reconciliation ghs usd',
+  },
+  {
+    id: 'page-admin-audit-logs',
+    title: 'Audit Logs',
+    subtitle: 'Immutable trail of admin, security & order actions',
+    href: '/admin/audit-logs',
+    keywords: 'audit logs compliance history security trail csv',
+  },
+  {
     id: 'page-admin-products',
     title: 'Product & Catalog Manager',
     subtitle: 'Produce SKUs, availability & portal publishing',
