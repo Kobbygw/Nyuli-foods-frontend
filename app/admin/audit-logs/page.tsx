@@ -79,12 +79,6 @@ function formatChangeValue(val: unknown): string {
 
 function SeverityBadge({ severity, status }: { severity: string; status: string }) {
   const isFailed = status === 'failed';
-  const dotClass =
-    severity === 'critical' || isFailed
-      ? 'bg-red-600'
-      : severity === 'warning'
-        ? 'bg-amber-500'
-        : 'bg-forest';
   const badgeClass =
     severity === 'critical' || isFailed
       ? 'text-red-700 bg-red-50 border-red-200'
@@ -95,12 +89,11 @@ function SeverityBadge({ severity, status }: { severity: string; status: string 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded border capitalize whitespace-nowrap',
+        'inline-flex items-center text-[11px] font-medium px-2 py-0.5 rounded border capitalize whitespace-nowrap',
         badgeClass
       )}
     >
-      <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', dotClass)} />
-      <span>{isFailed ? 'Failed' : severity}</span>
+      {isFailed ? 'Failed' : severity}
     </span>
   );
 }

@@ -11,7 +11,7 @@ import {
   getBuyerCapabilities,
 } from '@/lib/buyer-capabilities';
 import { calculateCartPricing, formatMoney } from '@/lib/pricing';
-import { isProductOutOfStock } from '@/lib/utils';
+import { calculateCargoLoad, isProductOutOfStock } from '@/lib/utils';
 import {
   Trash2,
   Upload,
@@ -158,6 +158,7 @@ export default function CheckoutPage() {
   const [intlPayMethod, setIntlPayMethod] = useState<'PO' | 'Wire' | 'Prepay'>('PO');
 
   const [notes, setNotes] = useState('');
+  const [buyerPoNumber, setBuyerPoNumber] = useState('');
   const [poFile, setPoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [paystackConfig, setPaystackConfig] = useState<{
@@ -264,6 +265,17 @@ export default function CheckoutPage() {
     () => calculateCartPricing(cart, products, caps.currency, caps.canAccessWholesalePricing),
     [cart, products, caps.currency, caps.canAccessWholesalePricing]
   );
+  const cargoLoad = useMemo(() => {
+    const weightedItems = cart.map((item) => {
+      const prod = products.find((p) => p.id === item.productId);
+      return {
+        cartons: Number(item.qty) || 0,
+        weightPerCarton: prod?.weightPerCarton,
+        pricingUnit: prod?.pricingUnit,
+      };
+    });
+    return calculateCargoLoad(weightedItems);
+  }, [cart, products]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -327,6 +339,7 @@ export default function CheckoutPage() {
         digitalAddress: caps.isDomestic ? digitalAddress.trim() : undefined,
         deliveryMethod: effectiveDelivery,
         paymentMethodUsed: chosenPaymentMethod,
+        buyerPoNumber: !caps.isIndividual ? buyerPoNumber.trim() || undefined : undefined,
       });
 
       // Upload attached Purchase Order when eligible (Ghana Company or Verified International Company)
@@ -689,6 +702,22 @@ export default function CheckoutPage() {
               </div>
             )}
 
+            {!caps.isIndividual && (
+              <div>
+                <label className="block text-[12.5px] font-medium text-ink mb-1">
+                  Your Internal PO Reference # (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={buyerPoNumber}
+                  onChange={(e) => setBuyerPoNumber(e.target.value)}
+                  placeholder={caps.isDomestic ? 'e.g. PO-GH-2026-041' : 'e.g. PO-UK-2026-8841'}
+                  maxLength={80}
+                  className="input-field font-mono"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
                 {caps.isIndividual ? 'Recipient Full Name *' : 'Receiving Contact Person *'}
@@ -716,6 +745,37 @@ export default function CheckoutPage() {
               />
             </div>
           </div>
+
+          {/* Customs Compliance Summary (International Company) */}
+          {!caps.isDomestic && !caps.isIndividual && (
+            <div className="bg-offwhite/80 border border-hairline rounded p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12.5px]">
+              <div className="text-ink-secondary">
+                {currentBuyer?.eoriNumber || currentBuyer?.notifyPartyName ? (
+                  <span>
+                    <strong className="text-ink">Customs Profile on File:</strong>{' '}
+                    {[
+                      currentBuyer?.eoriNumber ? `EORI/ID: ${currentBuyer.eoriNumber}` : '',
+                      currentBuyer?.notifyPartyName ? `Broker: ${currentBuyer.notifyPartyName}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' | ')}
+                  </span>
+                ) : (
+                  <span>
+                    Need EORI, FDA ID, or Customs Broker printed on your Commercial Invoice &amp; Packing List?
+                  </span>
+                )}
+              </div>
+              <Link
+                href="/portal/settings#compliance"
+                className="text-[12px] font-semibold text-forest hover:underline shrink-0"
+              >
+                {currentBuyer?.eoriNumber || currentBuyer?.notifyPartyName
+                  ? 'Edit compliance profile'
+                  : 'Add customs profile'}
+              </Link>
+            </div>
+          )}
 
           {/* Tier-Specific Destination & Delivery Method Fields */}
           {caps.isDomestic ? (
@@ -1168,6 +1228,40 @@ export default function CheckoutPage() {
             <span className="text-ink-secondary">Account Tier:</span>
             <span className="font-semibold text-ink">{caps.tierShortLabel}</span>
           </div>
+
+          {!caps.isIndividual && buyerPoNumber.trim() && (
+            <div className="flex justify-between">
+              <span className="text-ink-secondary">Buyer PO Ref:</span>
+              <span className="font-mono font-medium text-ink truncate max-w-[170px]">
+                {buyerPoNumber.trim()}
+              </span>
+            </div>
+          )}
+
+          {caps.canUseSeaFreight && cargoLoad.totalKg > 0 && (
+            <div className="bg-offwhite border border-hairline rounded p-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-ink-secondary font-medium">Est. Net Cargo Weight</span>
+                <span className="font-semibold text-ink tabular-nums">
+                  {cargoLoad.totalKg.toLocaleString()} kg ({cargoLoad.totalMetricTons.toFixed(2)} MT)
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-hairline rounded-xs overflow-hidden">
+                <div
+                  className="h-full bg-forest transition-all duration-200"
+                  style={{ width: `${Math.min(100, cargoLoad.fillPercent)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11.5px] text-ink-secondary tabular-nums">
+                <span>Suggested unit: {cargoLoad.recommendedUnit}</span>
+                <span className="font-medium text-ink">
+                  {cargoLoad.fillPercent > 100
+                    ? `${cargoLoad.fillPercent}% (Multi-unit)`
+                    : `${cargoLoad.fillPercent}% capacity`}
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-between">
             <span className="text-ink-secondary">Produce Lines:</span>

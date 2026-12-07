@@ -177,6 +177,7 @@ export function transformOrder(raw: any): Order {
     id: raw.id || '',
     buyerId: raw.buyerId ?? raw.buyer_id ?? '',
     buyerCompany: raw.buyerCompany ?? raw.buyer_company ?? '',
+    buyerPoNumber: raw.buyerPoNumber ?? raw.buyer_po_number ?? '',
     buyerAccountType: (raw.buyerAccountType ?? raw.buyer_account_type ?? undefined) as AccountType | undefined,
     contactName: raw.contactName ?? raw.contact_name ?? '',
     contactPhone: raw.contactPhone ?? raw.contact_phone ?? '',
@@ -241,6 +242,7 @@ export function toBackendOrder(data: {
   digitalAddress?: string;
   deliveryMethod?: string;
   paymentMethodUsed?: string;
+  buyerPoNumber?: string;
 }): Record<string, any> {
   return {
     buyer_id: data.buyerId,
@@ -262,6 +264,7 @@ export function toBackendOrder(data: {
     digital_address: data.digitalAddress,
     delivery_method: data.deliveryMethod,
     payment_method_used: data.paymentMethodUsed,
+    buyer_po_number: data.buyerPoNumber,
   };
 }
 
@@ -286,6 +289,10 @@ export function transformBuyer(raw: any): Buyer {
     digitalAddress: raw.digitalAddress ?? raw.digital_address ?? '',
     taxId: raw.taxId ?? raw.tax_id ?? '',
     businessRegNo: raw.businessRegNo ?? raw.business_reg_no ?? '',
+    eoriNumber: raw.eoriNumber ?? raw.eori_number ?? '',
+    notifyPartyName: raw.notifyPartyName ?? raw.notify_party_name ?? '',
+    notifyPartyEmail: raw.notifyPartyEmail ?? raw.notify_party_email ?? '',
+    notifyPartyPhone: raw.notifyPartyPhone ?? raw.notify_party_phone ?? '',
     deliveryBranches: Array.isArray(raw.deliveryBranches ?? raw.delivery_branches)
       ? (raw.deliveryBranches ?? raw.delivery_branches).map((b: any) => ({
           id: String(b.id || ''),
@@ -330,6 +337,10 @@ export function toBackendBuyerProfile(data: Partial<Buyer>): Record<string, any>
   if (data.digitalAddress !== undefined) payload.digital_address = data.digitalAddress;
   if (data.taxId !== undefined) payload.tax_id = data.taxId;
   if (data.businessRegNo !== undefined) payload.business_reg_no = data.businessRegNo;
+  if (data.eoriNumber !== undefined) payload.eori_number = data.eoriNumber;
+  if (data.notifyPartyName !== undefined) payload.notify_party_name = data.notifyPartyName;
+  if (data.notifyPartyEmail !== undefined) payload.notify_party_email = data.notifyPartyEmail;
+  if (data.notifyPartyPhone !== undefined) payload.notify_party_phone = data.notifyPartyPhone;
   if (data.deliveryBranches !== undefined) {
     payload.delivery_branches = data.deliveryBranches.map((b) => ({
       id: b.id,

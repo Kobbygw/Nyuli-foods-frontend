@@ -361,6 +361,7 @@ export const api = {
       digitalAddress?: string;
       deliveryMethod?: string;
       paymentMethodUsed?: string;
+      buyerPoNumber?: string;
     }): Promise<Order> => {
       const payload = toBackendOrder(data);
       const raw = await fetchAPI<any>('/orders', {
@@ -487,6 +488,11 @@ export const api = {
       downloadProtectedBlob(
         `/orders/${encodeURIComponent(id)}/pdf?doc_type=${encodeURIComponent(docType)}`,
         `NYULI_${docType}_${id}.pdf`
+      ),
+    downloadCompliancePack: (id: string): Promise<void> =>
+      downloadProtectedBlob(
+        `/orders/${encodeURIComponent(id)}/compliance-pack`,
+        `NYULI_Compliance_Pack_${id}.zip`
       ),
     listMessages: async (id: string): Promise<OrderMessage[]> => {
       const raw = await fetchAPI<any[]>(`/orders/${encodeURIComponent(id)}/messages`);

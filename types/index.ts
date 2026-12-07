@@ -106,6 +106,7 @@ export interface Order {
   id: string;
   buyerId: string;
   buyerCompany: string;
+  buyerPoNumber?: string;
   buyerAccountType?: AccountType;
   contactName: string;
   contactPhone?: string;
@@ -209,6 +210,10 @@ export interface Buyer {
   digitalAddress?: string;
   taxId?: string;
   businessRegNo?: string;
+  eoriNumber?: string;
+  notifyPartyName?: string;
+  notifyPartyEmail?: string;
+  notifyPartyPhone?: string;
   deliveryBranches?: DeliveryBranch[];
   status: BuyerStatus;
   registeredDate: string;

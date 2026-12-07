@@ -203,6 +203,20 @@ export default function OrderTrackingPage() {
     }
   };
 
+  const handleDownloadCompliancePack = async () => {
+    if (!order || downloadingPdf) return;
+    setDownloadingPdf('compliance_pack');
+    try {
+      await api.orders.downloadCompliancePack(order.id);
+      showToast(`Export compliance pack downloaded for ${order.id}.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to build compliance ZIP.';
+      showToast(msg, 'error');
+    } finally {
+      setDownloadingPdf(null);
+    }
+  };
+
   const handleSubmitPaymentProof = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!order || !proofRef.trim() || submittingProof) return;
@@ -346,6 +360,20 @@ export default function OrderTrackingPage() {
             <FileDown className="w-3.5 h-3.5 text-forest" />
             <span>{downloadingPdf === 'packing_list' ? 'Generating...' : 'Packing List'}</span>
           </button>
+          {!profile.isDomestic && !profile.isIndividual && (
+            <button
+              type="button"
+              onClick={handleDownloadCompliancePack}
+              disabled={Boolean(downloadingPdf)}
+              className="text-[12px] font-medium text-forest border border-forest/40 bg-sage/35 hover:bg-sage/60 px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              title="Download Commercial Invoice, Packing List, Proforma, and all uploaded trade documents in one ZIP"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {downloadingPdf === 'compliance_pack' ? 'Packaging ZIP...' : 'Compliance Pack (.zip)'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleManualSync}
@@ -363,6 +391,11 @@ export default function OrderTrackingPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
             <h2 className="font-heading font-semibold text-[22px] text-ink">{order.id}</h2>
+            {order.buyerPoNumber && (
+              <span className="text-[11.5px] font-mono font-medium text-ink bg-offwhite border border-hairline px-2 py-0.5 rounded">
+                PO: {order.buyerPoNumber}
+              </span>
+            )}
             <span className="text-[11px] font-bold uppercase tracking-wider text-forest bg-sage/60 px-2 py-0.5 rounded">
               {profile.shortBadge}
             </span>

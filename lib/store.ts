@@ -90,6 +90,7 @@ interface PlatformStore {
     digitalAddress?: string;
     deliveryMethod?: string;
     paymentMethodUsed?: string;
+    buyerPoNumber?: string;
   }) => Promise<Order>;
   updateMilestone: (
     orderId: string,
@@ -320,6 +321,7 @@ export const usePlatformStore = create<PlatformStore>()(
         digitalAddress,
         deliveryMethod,
         paymentMethodUsed,
+        buyerPoNumber,
       }) => {
         const cartSnapshot = get().cart;
         const totalQty = cartSnapshot.reduce((s, i) => s + Number(i.qty), 0) + ' Cartons';
@@ -353,6 +355,7 @@ export const usePlatformStore = create<PlatformStore>()(
           digitalAddress,
           deliveryMethod,
           paymentMethodUsed,
+          buyerPoNumber,
         };
 
         const createdOrder = await api.orders.create(orderData);

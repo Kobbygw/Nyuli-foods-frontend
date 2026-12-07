@@ -44,3 +44,51 @@ export function loadOrderItemsIntoCart(
 
   return { addedCount, skippedOutOfStock, skippedMissing };
 }
+
+export interface CargoLoadEstimate {
+  totalKg: number;
+  totalMetricTons: number;
+  recommendedUnit: 'Air Cargo Pallet' | '20ft Reefer' | '40ft HC Reefer';
+  unitCapacityKg: number;
+  fillPercent: number;
+}
+
+export function calculateCargoLoad(
+  items: Array<{ cartons: number; weightPerCarton?: number; pricingUnit?: string }>
+): CargoLoadEstimate {
+  let totalKg = 0;
+  for (const item of items) {
+    const qty = Math.max(0, Number(item.cartons) || 0);
+    if (qty <= 0) continue;
+    const rawWeight = item.weightPerCarton && item.weightPerCarton > 0 ? Number(item.weightPerCarton) : 10;
+    const kgPerCarton =
+      (item.pricingUnit || '').toLowerCase() === 'lb' ? rawWeight * 0.453592 : rawWeight;
+    totalKg += qty * kgPerCarton;
+  }
+
+  const roundedKg = Math.round(totalKg * 10) / 10;
+  const totalMetricTons = Math.round((roundedKg / 1000) * 100) / 100;
+
+  let recommendedUnit: CargoLoadEstimate['recommendedUnit'] = '20ft Reefer';
+  let unitCapacityKg = 13000;
+  if (roundedKg <= 1500) {
+    recommendedUnit = 'Air Cargo Pallet';
+    unitCapacityKg = 1000;
+  } else if (roundedKg <= 14500) {
+    recommendedUnit = '20ft Reefer';
+    unitCapacityKg = 13000;
+  } else {
+    recommendedUnit = '40ft HC Reefer';
+    unitCapacityKg = 25000;
+  }
+
+  const fillPercent = unitCapacityKg > 0 ? Math.round((roundedKg / unitCapacityKg) * 100) : 0;
+
+  return {
+    totalKg: roundedKg,
+    totalMetricTons,
+    recommendedUnit,
+    unitCapacityKg,
+    fillPercent,
+  };
+}

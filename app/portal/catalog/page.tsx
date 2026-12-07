@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { ProduceDetailModal } from '@/components/public/ProduceDetailModal';
 import { Product } from '@/types';
-import { cn, isProductOutOfStock } from '@/lib/utils';
+import { calculateCargoLoad, cn, isProductOutOfStock } from '@/lib/utils';
 import { Filter, Search, X, Check, Eye, Package, LayoutGrid, Table2, ShoppingCart } from 'lucide-react';
 
 function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
@@ -47,6 +47,17 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
   }, [bulkQtys, products]);
 
   const totalBulkCartons = selectedBulkItems.reduce((sum, entry) => sum + entry.qty, 0);
+  const bulkCargoLoad = useMemo(
+    () =>
+      calculateCargoLoad(
+        selectedBulkItems.map(({ prod, qty }) => ({
+          cartons: qty,
+          weightPerCarton: prod.weightPerCarton,
+          pricingUnit: prod.pricingUnit,
+        }))
+      ),
+    [selectedBulkItems]
+  );
 
   const handleBulkAddToCart = (goToCheckout: boolean) => {
     if (selectedBulkItems.length === 0) {
@@ -601,11 +612,22 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
               <div className="px-5 py-3.5 bg-offwhite/80 border-t border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="text-[13px] text-ink-secondary tabular-nums">
                   {selectedBulkItems.length > 0 ? (
-                    <>
-                      <strong className="text-ink font-semibold">{selectedBulkItems.length}</strong>{' '}
-                      product{selectedBulkItems.length === 1 ? '' : 's'} &middot;{' '}
-                      <strong className="text-ink font-semibold">{totalBulkCartons}</strong> cartons selected
-                    </>
+                    <div className="space-y-0.5">
+                      <div>
+                        <strong className="text-ink font-semibold">{selectedBulkItems.length}</strong>{' '}
+                        product{selectedBulkItems.length === 1 ? '' : 's'} /{' '}
+                        <strong className="text-ink font-semibold">{totalBulkCartons}</strong> cartons selected
+                      </div>
+                      {caps.canUseSeaFreight && bulkCargoLoad.totalKg > 0 && (
+                        <div className="text-[12px] text-ink-secondary">
+                          Est. net weight:{' '}
+                          <strong className="text-ink font-medium">
+                            {bulkCargoLoad.totalKg.toLocaleString()} kg ({bulkCargoLoad.totalMetricTons.toFixed(2)} MT)
+                          </strong>{' '}
+                          | {bulkCargoLoad.recommendedUnit} ({bulkCargoLoad.fillPercent}%)
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     'Enter quantities above to build a multi-item wholesale order.'
                   )}

@@ -141,6 +141,13 @@ export default function BuyerSettingsPage() {
   const [taxId, setTaxId] = useState(buyer?.taxId || '');
   const [businessRegNo, setBusinessRegNo] = useState(buyer?.businessRegNo || '');
 
+  // International Export Compliance & Notify Party (International Company)
+  const [eoriNumber, setEoriNumber] = useState(buyer?.eoriNumber || '');
+  const [notifyPartyName, setNotifyPartyName] = useState(buyer?.notifyPartyName || '');
+  const [notifyPartyEmail, setNotifyPartyEmail] = useState(buyer?.notifyPartyEmail || '');
+  const [notifyPartyPhone, setNotifyPartyPhone] = useState(buyer?.notifyPartyPhone || '');
+  const [savingCompliance, setSavingCompliance] = useState(false);
+
   // Saved Delivery Branches State (Ghana Wholesale Company)
   const [branches, setBranches] = useState<DeliveryBranch[]>(buyer?.deliveryBranches || []);
   const [savingBranch, setSavingBranch] = useState(false);
@@ -168,6 +175,10 @@ export default function BuyerSettingsPage() {
       setWebsite(buyer.website || '');
       setTaxId(buyer.taxId || '');
       setBusinessRegNo(buyer.businessRegNo || '');
+      setEoriNumber(buyer.eoriNumber || '');
+      setNotifyPartyName(buyer.notifyPartyName || '');
+      setNotifyPartyEmail(buyer.notifyPartyEmail || '');
+      setNotifyPartyPhone(buyer.notifyPartyPhone || '');
       setBranches(buyer.deliveryBranches || []);
       setPort(buyer.port || '');
       setRegion(buyer.region || '');
@@ -247,6 +258,25 @@ export default function BuyerSettingsPage() {
       remaining[0] = { ...remaining[0], isDefault: true };
     }
     await persistBranches(remaining, 'Delivery branch removed.');
+  };
+
+  const handleSaveCompliance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!buyer) return;
+    setSavingCompliance(true);
+    try {
+      await updateBuyerProfile(buyer.id, {
+        eoriNumber: eoriNumber.trim(),
+        notifyPartyName: notifyPartyName.trim(),
+        notifyPartyEmail: notifyPartyEmail.trim(),
+        notifyPartyPhone: notifyPartyPhone.trim(),
+      });
+      showToast('Importer customs compliance details saved.');
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to save customs compliance details.', 'error');
+    } finally {
+      setSavingCompliance(false);
+    }
   };
 
   const handleSaveFulfillment = async (e: React.FormEvent) => {
@@ -810,6 +840,96 @@ export default function BuyerSettingsPage() {
               </div>
             </form>
           )}
+        </div>
+      )}
+
+      {/* 3a-intl. Importer Customs & Notify Party Profile (International Company) */}
+      {!isDomestic && !isIndividual && (
+        <div
+          id="compliance"
+          className="bg-white border border-hairline rounded p-6 shadow-xs space-y-4"
+        >
+          <div>
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-forest" />
+              <h3 className="font-heading font-semibold text-[16px] text-ink">
+                Customs Compliance &amp; Notify Party (Customs Broker)
+              </h3>
+            </div>
+            <p className="text-[13px] text-ink-secondary mt-1">
+              Printed automatically on your generated Commercial Invoices and Packing Lists to accelerate destination port clearance.
+            </p>
+          </div>
+
+          <form onSubmit={handleSaveCompliance} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                EORI / FDA / Importer Compliance ID
+              </label>
+              <input
+                type="text"
+                value={eoriNumber}
+                onChange={(e) => setEoriNumber(e.target.value)}
+                placeholder="e.g. GB123456789000 or NL801234567"
+                className="input-field font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Notify Party / Customs Broker Name
+              </label>
+              <input
+                type="text"
+                value={notifyPartyName}
+                onChange={(e) => setNotifyPartyName(e.target.value)}
+                placeholder="e.g. EuroClear Logistics B.V."
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Broker Arrival Notice Email
+              </label>
+              <input
+                type="email"
+                value={notifyPartyEmail}
+                onChange={(e) => setNotifyPartyEmail(e.target.value)}
+                placeholder="e.g. customs@euroclear.nl"
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="block text-[12.5px] font-medium text-ink mb-1">
+                Broker Direct Phone
+              </label>
+              <input
+                type="tel"
+                value={notifyPartyPhone}
+                onChange={(e) => setNotifyPartyPhone(e.target.value)}
+                placeholder="e.g. +31 10 000 0000"
+                className="input-field"
+              />
+            </div>
+            <div className="sm:col-span-2 flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={savingCompliance}
+                className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2.5 rounded transition-colors disabled:opacity-60 shadow-xs cursor-pointer"
+              >
+                {savingCompliance ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving Compliance...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Save Customs Profile</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
