@@ -726,7 +726,12 @@ export default function AdminOrderDetailPage() {
           </div>
 
           {/* Live Tracking Activity Timeline (Exact Buyer View) */}
-          <TrackingTimeline timeline={order.timeline} />
+          <TrackingTimeline
+            timeline={order.timeline}
+            profile={profile}
+            destination={order.destination}
+            statusLabel={order.statusLabel}
+          />
 
           {/* Document Management (Scoped to Buyer Tier) */}
           <div className="bg-white border border-hairline rounded p-6 space-y-5 shadow-2xs">

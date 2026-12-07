@@ -518,7 +518,12 @@ export default function OrderTrackingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Timeline + Telemetry + Order Documents + Correspondence */}
         <div className="lg:col-span-7 space-y-6">
-          <TrackingTimeline timeline={order.timeline} />
+          <TrackingTimeline
+            timeline={order.timeline}
+            profile={profile}
+            destination={order.destination}
+            statusLabel={order.statusLabel}
+          />
 
           <ColdChainTelemetryPanel
             orderId={order.id}
