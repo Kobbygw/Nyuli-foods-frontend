@@ -67,6 +67,7 @@ export function PublicHeader() {
   }, [mobileMenuOpen]);
 
   return (
+    <>
     <div
       ref={headerRef}
       className="fixed top-0 inset-x-0 z-50 pt-3 sm:pt-4 px-3 sm:px-6 pointer-events-none transition-all"
@@ -257,7 +258,8 @@ export function PublicHeader() {
           </div>
         </div>
       </div>
-      <PublicCartDrawer isOpen={cartOpen} onClose={() => setCartOpen(false)} />
     </div>
+    <PublicCartDrawer isOpen={cartOpen} onClose={() => setCartOpen(false)} />
+    </>
   );
 }

@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePlatformStore } from '@/lib/store';
 import { hasValidClientSession } from '@/lib/auth';
 import { formatPublicProductPricing } from '@/lib/pricing';
-import { isProductOutOfStock } from '@/lib/utils';
+import { cn, isProductOutOfStock } from '@/lib/utils';
 import {
   X,
   ShoppingCart,
@@ -33,43 +34,73 @@ interface PublicCartDrawerProps {
 
 export function PublicCartDrawer({ isOpen, onClose }: PublicCartDrawerProps) {
   const { cart, products, user, updateCartQty, removeCartItem, clearCart } = usePlatformStore();
+  const [isRendered, setIsRendered] = useState(isOpen);
+  const [isActive, setIsActive] = useState(false);
+
+  // Smooth mount & slide-in / slide-out transition lifecycle
+  useEffect(() => {
+    if (isOpen) {
+      setIsRendered(true);
+      const timer = window.setTimeout(() => setIsActive(true), 20);
+      return () => window.clearTimeout(timer);
+    } else {
+      setIsActive(false);
+      const timer = window.setTimeout(() => setIsRendered(false), 300);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = '';
+      document.documentElement.style.overflow = '';
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isRendered || typeof document === 'undefined') return null;
 
   const isLoggedIn = Boolean(user?.id && user?.email) && hasValidClientSession();
   const isAdmin = isLoggedIn && user.role === 'admin';
   const totalCartons = cart.reduce((sum, item) => sum + Math.max(1, Number(item.qty) || 1), 0);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex justify-end"
+      className={cn(
+        'fixed inset-0 z-[100] flex justify-end',
+        isActive ? 'pointer-events-auto' : 'pointer-events-none'
+      )}
       role="dialog"
       aria-modal="true"
       aria-label="Order Cart"
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-ink/50 backdrop-blur-xs"
+        className={cn(
+          'fixed inset-0 bg-ink/50 backdrop-blur-xs transition-opacity duration-250 ease-out',
+          isActive ? 'opacity-100' : 'opacity-0'
+        )}
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Slide-over Panel */}
-      <div className="relative z-10 w-full max-w-[430px] bg-white h-full shadow-2xl border-l border-hairline flex flex-col">
+      <div
+        className={cn(
+          'relative z-10 w-full max-w-[430px] bg-white h-full shadow-2xl border-l border-hairline flex flex-col will-change-transform transition-transform duration-300',
+          isActive
+            ? 'translate-x-0 ease-[cubic-bezier(0.16,1,0.3,1)]'
+            : 'translate-x-full ease-in'
+        )}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-hairline flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -248,6 +279,7 @@ export function PublicCartDrawer({ isOpen, onClose }: PublicCartDrawerProps) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
