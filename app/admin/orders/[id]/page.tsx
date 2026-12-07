@@ -9,6 +9,7 @@ import { Order, PaymentTransaction } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import { OrderMessageThread } from '@/components/orders/OrderMessageThread';
 import { ColdChainTelemetryPanel } from '@/components/orders/ColdChainTelemetryPanel';
+import { MilestoneStepper } from '@/components/tracking/MilestoneStepper';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
@@ -72,9 +73,12 @@ export default function AdminOrderDetailPage() {
   // Milestone Form State
   const [selectedMilestone, setSelectedMilestone] = useState<MilestoneIndex>(0);
   const [location, setLocation] = useState('');
+  const [reeferTemp, setReeferTemp] = useState('');
   const [note, setNote] = useState('');
   const [notifyBuyer, setNotifyBuyer] = useState(true);
+  const [confirmRegression, setConfirmRegression] = useState(false);
   const [updatingMilestone, setUpdatingMilestone] = useState(false);
+  const [telemetryRefreshKey, setTelemetryRefreshKey] = useState(0);
 
   // Logistics Form State
   const [carrier, setCarrier] = useState('');
@@ -116,6 +120,7 @@ export default function AdminOrderDetailPage() {
   const orderSyncSignature = order
     ? [
         order.id,
+        order.statusLabel,
         order.milestoneIndex,
         order.logistics?.carrier || '',
         order.logistics?.containerNo || '',
@@ -133,11 +138,15 @@ export default function AdminOrderDetailPage() {
 
   useEffect(() => {
     if (!order) return;
-    const clampedMilestone = Math.min(
-      order.milestoneIndex ?? 0,
-      profile.milestones.length - 1
+    const maxIdx = profile.milestones.length - 1;
+    const currentIdx = Math.min(order.milestoneIndex ?? 0, maxIdx);
+    const isPending = order.statusLabel === 'Pending Confirmation';
+    // Smartly pre-select stage 0 for Pending Confirmation, or the next logical stage once confirmed
+    const suggestedIdx = (
+      isPending ? 0 : Math.min(maxIdx, currentIdx + 1)
     ) as MilestoneIndex;
-    setSelectedMilestone(clampedMilestone);
+    setSelectedMilestone(suggestedIdx);
+    setConfirmRegression(false);
     setCarrier(order.logistics?.carrier || '');
     setContainerNo(order.logistics?.containerNo || '');
     setTrackingRef(order.logistics?.trackingRef || '');
@@ -208,8 +217,37 @@ export default function AdminOrderDetailPage() {
     );
   }
 
+  const maxMilestoneIdx = activeMilestones.length - 1;
+  const isOrderCancelled = (order.statusLabel || '').trim().toLowerCase() === 'cancelled';
+  const isOrderDelivered = order.statusLabel === 'Delivered';
+  const isMovingBackward =
+    selectedMilestone < (order.milestoneIndex ?? 0) ||
+    (isOrderDelivered && selectedMilestone < maxMilestoneIdx);
+
+  const defaultLocationForOrder = profile.isDomestic
+    ? 'NYULI Packhouse, Kumasi'
+    : profile.isAirParcel
+    ? 'Kotoka International Airport, Accra'
+    : 'Port of Tema, Ghana';
+
+  const handleApplyStageTemplate = () => {
+    const stageName = activeMilestones[selectedMilestone] || 'Milestone updated';
+    if (!location.trim()) {
+      setLocation(defaultLocationForOrder);
+    }
+    setNote(`Order progressed to "${stageName}" by NYULI Operations.`);
+  };
+
   const handleStatusUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isOrderCancelled) {
+      showToast('Cancelled orders cannot be updated.', 'error');
+      return;
+    }
+    if (isMovingBackward && !confirmRegression) {
+      showToast('Confirm the backward stage change checkbox before reverting an order stage.', 'error');
+      return;
+    }
     if (!note.trim()) {
       showToast('Please provide an operational note for the timeline.', 'error');
       return;
@@ -217,23 +255,27 @@ export default function AdminOrderDetailPage() {
     setUpdatingMilestone(true);
     try {
       const milestoneLabel = activeMilestones[selectedMilestone] || 'Updated';
-      const resolvedLocation =
-        location.trim() ||
-        (profile.isDomestic
-          ? 'NYULI Packhouse, Kumasi'
-          : profile.isAirParcel
-          ? 'Kotoka International Airport, Accra'
-          : 'Port of Tema, Ghana');
+      const resolvedLocation = location.trim() || defaultLocationForOrder;
       const updated = await updateMilestone(
         order.id,
         selectedMilestone,
         resolvedLocation,
         note.trim(),
-        notifyBuyer
+        notifyBuyer,
+        {
+          stageName: milestoneLabel,
+          reeferTemp: reeferTemp.trim() || undefined,
+          allowRegression: isMovingBackward ? confirmRegression : false,
+        }
       );
       setFetchedOrder(updated);
-      showToast(`Order status updated to "${milestoneLabel}".`);
+      if (reeferTemp.trim()) {
+        setTelemetryRefreshKey((k) => k + 1);
+      }
+      showToast(`Order milestone updated to "${milestoneLabel}".`);
       setNote('');
+      setReeferTemp('');
+      setConfirmRegression(false);
     } catch (err: any) {
       showToast(err?.message || 'Failed to update milestone status.', 'error');
     } finally {
@@ -517,83 +559,146 @@ export default function AdminOrderDetailPage() {
         </div>
       )}
 
+      {/* Live Fulfillment Progress Stepper */}
+      <MilestoneStepper
+        currentIndex={order.milestoneIndex}
+        statusLabel={order.statusLabel}
+        marketType={order.marketType}
+        profile={profile}
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Status Controller + Document Manager */}
         <div className="lg:col-span-7 space-y-6">
           {/* Milestone Status Management Panel */}
           <div className="bg-white border border-hairline rounded p-6 shadow-2xs">
-            <h3 className="font-heading font-semibold text-[16px] text-ink mb-4">
-              Update Order &amp; Cold-Chain Milestone
-            </h3>
-
-            <form onSubmit={handleStatusUpdate} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Milestone Stage
-                  </label>
-                  <select
-                    value={selectedMilestone}
-                    onChange={(e) => setSelectedMilestone(Number(e.target.value) as MilestoneIndex)}
-                    className="input-field"
-                  >
-                    {activeMilestones.map((m, i) => (
-                      <option key={m} value={i}>
-                        0{i + 1}. {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Live Operational Location
-                  </label>
-                  <input
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder={profile.locationPlaceholder}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[12.5px] font-medium text-ink mb-1">
-                  Update Note (Visible on Buyer Timeline) *
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder={profile.notePlaceholder}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  className="input-field"
-                />
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <label className="flex items-center gap-2 text-[13px] text-ink-secondary cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={notifyBuyer}
-                    onChange={(e) => setNotifyBuyer(e.target.checked)}
-                    className="accent-forest"
-                  />
-                  <span>Dispatch immediate alert to buyer portal</span>
-                </label>
-
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 className="font-heading font-semibold text-[16px] text-ink">
+                Update Order &amp; Cold-Chain Milestone
+              </h3>
+              {!isOrderCancelled && (
                 <button
-                  type="submit"
-                  disabled={updatingMilestone}
-                  className="bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 shadow-xs"
+                  type="button"
+                  onClick={handleApplyStageTemplate}
+                  className="text-[12px] font-medium text-forest hover:underline cursor-pointer"
                 >
-                  {updatingMilestone && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{updatingMilestone ? 'Updating...' : 'Update Milestone Status'}</span>
+                  Use standard stage note
                 </button>
+              )}
+            </div>
+
+            {isOrderCancelled ? (
+              <div className="bg-red-50/70 border border-red-200 rounded p-4 text-[13px] text-red-900">
+                This order is cancelled. Fulfillment milestones and timeline updates are locked.
               </div>
-            </form>
+            ) : (
+              <form onSubmit={handleStatusUpdate} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-1">
+                    <label className="block text-[12.5px] font-medium text-ink mb-1">
+                      Milestone Stage
+                    </label>
+                    <select
+                      value={selectedMilestone}
+                      onChange={(e) => {
+                        setSelectedMilestone(Number(e.target.value) as MilestoneIndex);
+                        setConfirmRegression(false);
+                      }}
+                      className="input-field"
+                    >
+                      {activeMilestones.map((m, i) => {
+                        const isCurr =
+                          order.statusLabel !== 'Pending Confirmation' && i === order.milestoneIndex;
+                        return (
+                          <option key={m} value={i}>
+                            0{i + 1}. {m}
+                            {isCurr ? ' (Current)' : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-1">
+                    <label className="block text-[12.5px] font-medium text-ink mb-1">
+                      Operational Location
+                    </label>
+                    <input
+                      type="text"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder={defaultLocationForOrder}
+                      className="input-field"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-1">
+                    <label className="block text-[12.5px] font-medium text-ink mb-1">
+                      Cold-Chain Temp (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={reeferTemp}
+                      onChange={(e) => setReeferTemp(e.target.value)}
+                      placeholder="e.g. -18.5°C"
+                      className="input-field tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {isMovingBackward && (
+                  <div className="bg-amber-50 border border-amber-200 rounded p-3.5 space-y-2 text-[12.5px] text-amber-900">
+                    <p className="font-medium">
+                      You selected an earlier stage than the order&rsquo;s current milestone.
+                    </p>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={confirmRegression}
+                        onChange={(e) => setConfirmRegression(e.target.checked)}
+                        className="accent-forest"
+                      />
+                      <span>Confirm moving this order backward to an earlier milestone</span>
+                    </label>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[12.5px] font-medium text-ink mb-1">
+                    Update Note (Visible on Buyer Timeline) *
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    placeholder={profile.notePlaceholder}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className="input-field"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <label className="flex items-center gap-2 text-[13px] text-ink-secondary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={notifyBuyer}
+                      onChange={(e) => setNotifyBuyer(e.target.checked)}
+                      className="accent-forest"
+                    />
+                    <span>Notify buyer via portal and email</span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={updatingMilestone || (isMovingBackward && !confirmRegression)}
+                    className="bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2 rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    {updatingMilestone && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{updatingMilestone ? 'Updating...' : 'Update Milestone Status'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
 
           {/* Document Management (Scoped to Buyer Tier) */}
@@ -700,6 +805,7 @@ export default function AdminOrderDetailPage() {
           </div>
 
           <ColdChainTelemetryPanel
+            key={telemetryRefreshKey}
             orderId={order.id}
             defaultContainerNo={order.logistics?.containerNo}
             defaultCarrier={order.logistics?.carrier}

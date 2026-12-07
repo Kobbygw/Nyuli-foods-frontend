@@ -97,7 +97,12 @@ interface PlatformStore {
     milestoneIndex: MilestoneIndex,
     location: string,
     note: string,
-    notifyBuyer: boolean
+    notifyBuyer: boolean,
+    options?: {
+      stageName?: string;
+      reeferTemp?: string;
+      allowRegression?: boolean;
+    }
   ) => Promise<Order>;
   updateLogistics: (orderId: string, logistics: Partial<LogisticsDetails>) => Promise<Order>;
   updatePayment: (
@@ -375,33 +380,25 @@ export const usePlatformStore = create<PlatformStore>()(
         return createdOrder;
       },
 
-      updateMilestone: async (orderId, milestoneIndex, location, note, notifyBuyer) => {
+      updateMilestone: async (orderId, milestoneIndex, location, note, notifyBuyer, options) => {
         const existingOrder = get().orders.find((o) => o.id === orderId);
         const existingBuyer = get().buyers.find((b) => b.id === existingOrder?.buyerId);
         const profile = resolveOrderFulfillment(existingOrder, existingBuyer);
         const milestones = profile.milestones;
-        const lastIndex = milestones.length - 1;
-        const clampedIndex = Math.max(0, Math.min(milestoneIndex, lastIndex)) as MilestoneIndex;
-        const milestoneName = milestones[clampedIndex] || SHIPMENT_MILESTONES[clampedIndex] || 'Updated';
-
-        let statusLabel: Order['statusLabel'];
-        if (clampedIndex === 0) {
-          statusLabel = 'Confirmed';
-        } else if (clampedIndex >= lastIndex) {
-          statusLabel = 'Delivered';
-        } else if (lastIndex === 4) {
-          statusLabel = clampedIndex <= 2 ? 'Processing' : 'Dispatched';
-        } else {
-          statusLabel =
-            clampedIndex <= 2 ? 'Processing' : clampedIndex === 3 ? 'Dispatched' : 'In Transit';
-        }
+        const milestoneName =
+          options?.stageName ||
+          milestones[milestoneIndex] ||
+          SHIPMENT_MILESTONES[milestoneIndex] ||
+          'Updated';
 
         const updatedOrder = await api.orders.updateMilestone(orderId, {
-          milestoneIndex: clampedIndex,
-          statusLabel,
+          milestoneIndex,
+          stageName: milestoneName,
           location,
           note,
           notifyBuyer,
+          reeferTemp: options?.reeferTemp,
+          allowRegression: options?.allowRegression,
         });
 
         set((state) => ({

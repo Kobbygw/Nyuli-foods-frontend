@@ -28,6 +28,7 @@ export default function AdminPortalLayout({
     if (path === '/admin/dashboard') return 'Operations Dashboard';
     if (path.startsWith('/admin/orders/')) return 'Manage Order & Logistics';
     if (path === '/admin/orders') return 'Order Operations Registry';
+    if (path === '/admin/payments') return 'Payments & Finance Ledger';
     if (path === '/admin/products/new') return 'Add New Product';
     if (path.includes('/products/') && path.includes('/edit')) return 'Edit Product';
     if (path === '/admin/products') return 'Product & Catalog Manager';
@@ -44,6 +45,7 @@ export default function AdminPortalLayout({
     const crumbs = [{ label: 'Admin Portal', href: '/admin/dashboard' }];
     if (path === '/admin/dashboard') return [{ label: 'Admin Portal' }, { label: 'Dashboard' }];
     if (path === '/admin/orders') return [...crumbs, { label: 'Orders & Shipments' }];
+    if (path === '/admin/payments') return [...crumbs, { label: 'Payments & Finance' }];
     if (path.startsWith('/admin/orders/')) {
       const id = path.split('/').pop();
       return [...crumbs, { label: 'Orders', href: '/admin/orders' }, { label: id || 'Manage' }];

@@ -422,6 +422,7 @@ export default function OrderTrackingPage() {
       {/* Milestone Progress Stepper (4-Tier Aware) */}
       <MilestoneStepper
         currentIndex={order.milestoneIndex}
+        statusLabel={order.statusLabel}
         marketType={order.marketType}
         profile={profile}
       />

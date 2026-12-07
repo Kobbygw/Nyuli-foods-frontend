@@ -20,6 +20,7 @@ import {
   ChevronRight,
   ShieldCheck,
   ScrollText,
+  CreditCard,
 } from 'lucide-react';
 
 interface NavItem {
@@ -45,6 +46,9 @@ export function Sidebar() {
     (b) => b.status === 'Pending Admin Approval' || Boolean(b.pendingUpgradeType)
   ).length;
   const pendingOrdersCount = orders.filter((o) => o.statusLabel === 'Pending Confirmation').length;
+  const pendingProofsCount = orders.filter(
+    (o) => o.paymentStatus === 'Proof Submitted' && o.statusLabel !== 'Cancelled'
+  ).length;
 
   const currentBuyer = !isAdmin
     ? buyers.find(
@@ -82,6 +86,12 @@ export function Sidebar() {
           href: '/admin/orders',
           icon: ShoppingCart,
           badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
+        },
+        {
+          label: 'Payments & Finance',
+          href: '/admin/payments',
+          icon: CreditCard,
+          badge: pendingProofsCount > 0 ? pendingProofsCount : undefined,
         },
         { label: 'Products / Catalog', href: '/admin/products', icon: Package },
         {

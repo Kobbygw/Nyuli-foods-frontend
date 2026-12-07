@@ -3,7 +3,7 @@
  * Connects the Next.js frontend to the FastAPI / Supabase backend engine.
  */
 
-import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord, PaystackConfig, PaystackInitResult, PaymentTransaction, PaystackVerifyResult, AuditLogEntry, AuditLogListResponse, AuditLogQueryParams } from '@/types';
+import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord, PaystackConfig, PaystackInitResult, PaymentTransaction, PaystackVerifyResult, AuditLogEntry, AuditLogListResponse, AuditLogQueryParams, AdminPaymentLedgerResponse, CurrencyLedgerTotals } from '@/types';
 import { emitSessionExpired } from './auth';
 import {
   transformProduct,
@@ -374,19 +374,27 @@ export const api = {
       id: string,
       data: {
         milestoneIndex: number;
-        statusLabel: string;
+        statusLabel?: string;
+        stageName?: string;
         location: string;
         note: string;
         notifyBuyer?: boolean;
+        reeferTemp?: string;
+        allowRegression?: boolean;
       }
     ): Promise<Order> => {
-      const payload = {
+      const payload: Record<string, any> = {
         milestone_index: data.milestoneIndex,
         status_label: data.statusLabel,
+        stage_name: data.stageName,
         location: data.location,
         note: data.note,
         notify_buyer: data.notifyBuyer ?? true,
+        allow_regression: Boolean(data.allowRegression),
       };
+      if (data.reeferTemp && data.reeferTemp.trim()) {
+        payload.reefer_temp = data.reeferTemp.trim();
+      }
       const raw = await fetchAPI<any>(`/orders/${id}/milestone`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
@@ -854,6 +862,91 @@ export const api = {
             createdAt: t.created_at || '',
           }))
         : [];
+    },
+    getAdminLedger: async (params: {
+      status?: string;
+      currency?: string;
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    } = {}): Promise<AdminPaymentLedgerResponse> => {
+      const qs = new URLSearchParams();
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.currency && params.currency !== 'all') qs.set('currency', params.currency);
+      if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+      if (params.page) qs.set('page', String(params.page));
+      if (params.pageSize) qs.set('page_size', String(params.pageSize));
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      const raw = await fetchAPI<any>(`/payments/admin/ledger${suffix}`);
+      const mapTotals = (t: any, fallbackCur: CurrencyType): CurrencyLedgerTotals => ({
+        currency: (t?.currency || fallbackCur) as CurrencyType,
+        collected: Number(t?.collected || 0),
+        outstanding: Number(t?.outstanding || 0),
+        paystackSettled: Number(t?.paystack_settled || 0),
+        paidOrdersCount: Number(t?.paid_orders_count || 0),
+        depositOrdersCount: Number(t?.deposit_orders_count || 0),
+        unpaidOrdersCount: Number(t?.unpaid_orders_count || 0),
+        proofPendingCount: Number(t?.proof_pending_count || 0),
+      });
+      return {
+        ghs: mapTotals(raw?.ghs, 'GHS'),
+        usd: mapTotals(raw?.usd, 'USD'),
+        pendingProofs: Array.isArray(raw?.pending_proofs)
+          ? raw.pending_proofs.map((p: any) => ({
+              orderId: p.order_id,
+              buyerCompany: p.buyer_company || '',
+              currency: (p.currency || 'GHS') as CurrencyType,
+              orderTotal: p.order_total || '',
+              balance: p.balance || '',
+              paymentRef: p.payment_ref || '',
+              paymentDate: p.payment_date || '',
+              paymentMethodUsed: p.payment_method_used || '',
+              hasPaymentProof: Boolean(p.has_payment_proof),
+            }))
+          : [],
+        transactions: Array.isArray(raw?.transactions)
+          ? raw.transactions.map((t: any) => ({
+              id: t.id,
+              orderId: t.order_id,
+              buyerId: t.buyer_id,
+              provider: t.provider || 'paystack',
+              reference: t.reference,
+              providerTransactionId: t.provider_transaction_id ?? null,
+              currency: (t.currency || 'GHS') as CurrencyType,
+              amountMinor: Number(t.amount_minor || 0),
+              amountMajor: Number(t.amount_major || 0),
+              channel: t.channel || '',
+              channelDetail: t.channel_detail || '',
+              status: t.status || 'initialized',
+              gatewayResponse: t.gateway_response || '',
+              customerEmail: t.customer_email || '',
+              mode: t.mode || 'test',
+              paidAt: t.paid_at ?? null,
+              createdAt: t.created_at || '',
+              buyerCompany: t.buyer_company || '',
+              orderPaymentStatus: t.order_payment_status || '',
+            }))
+          : [],
+        total: Number(raw?.total || 0),
+        page: Number(raw?.page || 1),
+        pageSize: Number(raw?.page_size || 50),
+        totalPages: Number(raw?.total_pages || 1),
+      };
+    },
+    exportAdminLedgerCsv: (params: {
+      status?: string;
+      currency?: string;
+      search?: string;
+    } = {}): Promise<void> => {
+      const qs = new URLSearchParams();
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.currency && params.currency !== 'all') qs.set('currency', params.currency);
+      if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return downloadProtectedBlob(
+        `/payments/admin/export${suffix}`,
+        `nyuli-payments-ledger-${new Date().toISOString().slice(0, 10)}.csv`
+      );
     },
   },
 

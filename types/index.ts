@@ -486,6 +486,45 @@ export interface PaystackVerifyResult {
   order: Order;
 }
 
+export interface CurrencyLedgerTotals {
+  currency: CurrencyType;
+  collected: number;
+  outstanding: number;
+  paystackSettled: number;
+  paidOrdersCount: number;
+  depositOrdersCount: number;
+  unpaidOrdersCount: number;
+  proofPendingCount: number;
+}
+
+export interface PendingProofOrderItem {
+  orderId: string;
+  buyerCompany: string;
+  currency: CurrencyType;
+  orderTotal: string;
+  balance: string;
+  paymentRef: string;
+  paymentDate: string;
+  paymentMethodUsed: string;
+  hasPaymentProof: boolean;
+}
+
+export interface AdminLedgerTransactionItem extends PaymentTransaction {
+  buyerCompany: string;
+  orderPaymentStatus: string;
+}
+
+export interface AdminPaymentLedgerResponse {
+  ghs: CurrencyLedgerTotals;
+  usd: CurrencyLedgerTotals;
+  pendingProofs: PendingProofOrderItem[];
+  transactions: AdminLedgerTransactionItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export type AuditSeverity = 'info' | 'warning' | 'critical';
 export type AuditCategory =
   | 'auth'
