@@ -9,13 +9,14 @@ import { Order, PaymentTransaction } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import { OrderMessageThread } from '@/components/orders/OrderMessageThread';
 import { ColdChainTelemetryPanel } from '@/components/orders/ColdChainTelemetryPanel';
+import { CancelOrderModal } from '@/components/orders/CancelOrderModal';
 import { MilestoneStepper } from '@/components/tracking/MilestoneStepper';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { resolveOrderFulfillment } from '@/lib/buyer-capabilities';
 import { formatMoney } from '@/lib/pricing';
 import { MilestoneIndex, PaymentStatus, DocumentType } from '@/types';
-import { ArrowLeft, Upload, Download, Save, Ship, Truck, Plane, Store, CreditCard, Loader2, AlertCircle, RefreshCw, FileDown } from 'lucide-react';
+import { ArrowLeft, Upload, Download, Save, Ship, Truck, Plane, Store, CreditCard, Loader2, AlertCircle, RefreshCw, FileDown, XCircle } from 'lucide-react';
 
 export default function AdminOrderDetailPage() {
   const params = useParams();
@@ -30,6 +31,7 @@ export default function AdminOrderDetailPage() {
     updateLogistics,
     updatePayment,
     updateOrderQuote,
+    cancelOrder,
     uploadDocument,
     removeDocument,
     syncFromBackend,
@@ -100,6 +102,7 @@ export default function AdminOrderDetailPage() {
   const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
   const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -464,6 +467,16 @@ export default function AdminOrderDetailPage() {
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-forest'}`} />
             <span>{syncing ? 'Syncing...' : 'Sync Live'}</span>
           </button>
+          {!isOrderCancelled && !isOrderDelivered && (
+            <button
+              type="button"
+              onClick={() => setCancelModalOpen(true)}
+              className="text-[12px] font-medium text-red-700 hover:text-white border border-red-200 bg-red-50/70 hover:bg-red-700 hover:border-red-700 px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Cancel Order</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -904,8 +917,8 @@ export default function AdminOrderDetailPage() {
 
               <button
                 type="submit"
-                disabled={savingLogistics}
-                className="w-full border border-forest text-forest hover:bg-forest hover:text-white text-[13.5px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                disabled={savingLogistics || isOrderCancelled}
+                className="w-full border border-forest text-forest hover:bg-forest hover:text-white text-[13.5px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingLogistics ? (
                   <>
@@ -915,7 +928,7 @@ export default function AdminOrderDetailPage() {
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Save Logistics Details</span>
+                    <span>{isOrderCancelled ? 'Logistics Locked (Cancelled)' : 'Save Logistics Details'}</span>
                   </>
                 )}
               </button>
@@ -1108,8 +1121,8 @@ export default function AdminOrderDetailPage() {
 
               <button
                 type="submit"
-                disabled={savingPayment}
-                className="w-full border border-forest text-forest hover:bg-forest hover:text-white text-[13.5px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                disabled={savingPayment || isOrderCancelled}
+                className="w-full border border-forest text-forest hover:bg-forest hover:text-white text-[13.5px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingPayment ? (
                   <>
@@ -1119,7 +1132,7 @@ export default function AdminOrderDetailPage() {
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Update Payment Record</span>
+                    <span>{isOrderCancelled ? 'Payments Locked (Cancelled)' : 'Update Payment Record'}</span>
                   </>
                 )}
               </button>
@@ -1183,8 +1196,8 @@ export default function AdminOrderDetailPage() {
               />
               <button
                 type="submit"
-                disabled={savingQuote}
-                className="w-full bg-forest hover:bg-forest-dark text-white text-[13px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                disabled={savingQuote || isOrderCancelled}
+                className="w-full bg-forest hover:bg-forest-dark text-white text-[13px] font-medium py-2 rounded transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {savingQuote ? (
                   <>
@@ -1194,7 +1207,7 @@ export default function AdminOrderDetailPage() {
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Publish Commercial Quote</span>
+                    <span>{isOrderCancelled ? 'Quote Locked (Cancelled)' : 'Publish Commercial Quote'}</span>
                   </>
                 )}
               </button>
@@ -1202,6 +1215,25 @@ export default function AdminOrderDetailPage() {
           </div>
         </div>
       </div>
+
+      <CancelOrderModal
+        isOpen={cancelModalOpen}
+        onClose={() => setCancelModalOpen(false)}
+        orderId={order.id}
+        role="admin"
+        paymentStatus={order.paymentStatus}
+        onConfirm={async (reason) => {
+          try {
+            const updated = await cancelOrder(order.id, reason);
+            setFetchedOrder(updated);
+            showToast(`Order ${order.id} has been cancelled and the buyer notified.`);
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'Failed to cancel order.';
+            showToast(msg, 'error');
+            throw err;
+          }
+        }}
+      />
     </div>
   );
 }

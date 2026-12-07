@@ -129,6 +129,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
     { label: 'Packhouse Processing', key: 'Processing' },
     { label: 'In Transit', key: 'In Transit' },
     { label: 'Delivered', key: 'Delivered' },
+    { label: 'Cancelled', key: 'Cancelled' },
   ];
 
   // Distinct destination ports for the corridor filter

@@ -15,6 +15,7 @@ import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { LogisticsCard } from '@/components/tracking/LogisticsCard';
 import { OrderMessageThread } from '@/components/orders/OrderMessageThread';
 import { ColdChainTelemetryPanel } from '@/components/orders/ColdChainTelemetryPanel';
+import { CancelOrderModal } from '@/components/orders/CancelOrderModal';
 import { useToast } from '@/components/ui/Toast';
 import { usePageTitle } from '@/lib/usePageTitle';
 import {
@@ -30,6 +31,7 @@ import {
   CheckCircle2,
   ShieldCheck,
   RotateCcw,
+  XCircle,
 } from 'lucide-react';
 
 export default function OrderTrackingPage() {
@@ -38,12 +40,13 @@ export default function OrderTrackingPage() {
   const id = params?.id as string;
   usePageTitle(id ? `Order ${id} Tracking` : 'Order Tracking');
 
-  const { orders, buyers, products, user, documents, addToCartWithQty, syncFromBackend } = usePlatformStore();
+  const { orders, buyers, products, user, documents, addToCartWithQty, cancelOrder, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
 
   // Payment proof form state
   const [showProofForm, setShowProofForm] = useState(false);
@@ -280,6 +283,11 @@ export default function OrderTrackingPage() {
   }
 
   const orderCurrency = order.currency || profile.currency;
+  const isOrderCancelled = (order.statusLabel || '').trim().toLowerCase() === 'cancelled';
+  const canBuyerCancel =
+    (order.statusLabel || '').trim().toLowerCase() === 'pending confirmation' &&
+    (order.milestoneIndex ?? 0) === 0 &&
+    order.paymentStatus === 'Unpaid';
 
   const handleReorder = () => {
     const items = order.lineItems || [];
@@ -383,6 +391,16 @@ export default function OrderTrackingPage() {
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-forest' : 'text-forest'}`} />
             <span>{syncing ? 'Syncing...' : 'Refresh'}</span>
           </button>
+          {canBuyerCancel && (
+            <button
+              type="button"
+              onClick={() => setCancelModalOpen(true)}
+              className="text-[12px] font-medium text-red-700 hover:text-white border border-red-200 bg-red-50/70 hover:bg-red-700 hover:border-red-700 px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Cancel Order</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -780,7 +798,7 @@ export default function OrderTrackingPage() {
               </div>
             )}
 
-            {order.paymentStatus !== 'Paid in Full' && (
+            {order.paymentStatus !== 'Paid in Full' && !isOrderCancelled && (
               <div className="pt-2 border-t border-hairline">
                 {!showProofForm ? (
                   <button
@@ -879,6 +897,25 @@ export default function OrderTrackingPage() {
           </div>
         </div>
       </div>
+
+      <CancelOrderModal
+        isOpen={cancelModalOpen}
+        onClose={() => setCancelModalOpen(false)}
+        orderId={order.id}
+        role="buyer"
+        paymentStatus={order.paymentStatus}
+        onConfirm={async (reason) => {
+          try {
+            const updated = await cancelOrder(order.id, reason);
+            setFetchedOrder(updated);
+            showToast(`Order ${order.id} has been cancelled.`);
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'Failed to cancel order.';
+            showToast(msg, 'error');
+            throw err;
+          }
+        }}
+      />
     </div>
   );
 }
