@@ -75,10 +75,11 @@ export async function middleware(request: NextRequest) {
     const payload = parseJwtPayload(token);
     const sigValid = edgeJwtSecret
       ? await verifyJwtSignatureHs256(token, edgeJwtSecret)
-      : true;
+      : process.env.NODE_ENV !== 'production';
 
     if (payload && payload.sub && sigValid) {
-      const isExpired = payload.exp && payload.exp * 1000 < Date.now();
+      const isExpired =
+        typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now();
       if (!isExpired) {
         isAuthenticated = true;
         // Derive role strictly from verified JWT claim; default to 'buyer'
@@ -119,11 +120,13 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  const fullTarget = request.nextUrl.search ? `${pathname}${request.nextUrl.search}` : pathname;
+
   // Protect /admin routes (strictly restricted to Admin role)
   if (pathname.startsWith('/admin')) {
     if (!isAuthenticated) {
       const loginUrl = new URL('/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
+      loginUrl.searchParams.set('redirect', fullTarget);
       if (hadExpiredToken) {
         loginUrl.searchParams.set('reason', 'session_expired');
       }
@@ -143,7 +146,7 @@ export async function middleware(request: NextRequest) {
   if (pathname.startsWith('/portal')) {
     if (!isAuthenticated) {
       const loginUrl = new URL('/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
+      loginUrl.searchParams.set('redirect', fullTarget);
       if (hadExpiredToken) {
         loginUrl.searchParams.set('reason', 'session_expired');
       }

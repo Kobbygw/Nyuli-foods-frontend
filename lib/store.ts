@@ -28,7 +28,8 @@ import { isProductOutOfStock } from './utils';
 let _activeSyncPromise: Promise<void> | null = null;
 let _lastSyncAt = 0;
 let _lastSyncToken = '';
-const SYNC_COOLDOWN_MS = 3000;
+let _syncSeq = 0;
+const SYNC_COOLDOWN_MS = 5000;
 
 function _formatActivityTime(): string {
   try {
@@ -690,6 +691,7 @@ export const usePlatformStore = create<PlatformStore>()(
           set({ isSyncing: true });
         }
 
+        const seq = ++_syncSeq;
         const runSync = (async () => {
           try {
             const [backendProducts, backendMethods, backendContent] = await Promise.allSettled([
@@ -697,6 +699,9 @@ export const usePlatformStore = create<PlatformStore>()(
               api.deliveryMethods.list(),
               api.content.getAll(),
             ]);
+
+            // Drop stale responses if a newer sync started while this one was in flight
+            if (seq !== _syncSeq) return;
 
             if (backendProducts.status === 'fulfilled' && Array.isArray(backendProducts.value)) {
               set({ products: backendProducts.value });
@@ -720,6 +725,8 @@ export const usePlatformStore = create<PlatformStore>()(
               api.notifications.list(),
             ]);
 
+            if (seq !== _syncSeq) return;
+
             if (backendOrders.status === 'fulfilled' && Array.isArray(backendOrders.value)) {
               set({ orders: backendOrders.value });
             }
@@ -736,8 +743,10 @@ export const usePlatformStore = create<PlatformStore>()(
           } catch {
             // Gracefully continue if backend is temporarily unreachable
           } finally {
-            _activeSyncPromise = null;
-            set({ isSyncing: false, hasSynced: true });
+            if (seq === _syncSeq) {
+              _activeSyncPromise = null;
+              set({ isSyncing: false, hasSynced: true });
+            }
           }
         })();
 

@@ -87,6 +87,16 @@ async function ProductDetailContent({ id }: { id: string }) {
       ? 'https://schema.org/OutOfStock'
       : 'https://schema.org/InStock';
 
+  const isQuoteOnly = (product.price_mode || '').trim().toLowerCase() === 'request a quote';
+  const publicOfferPrice =
+    product.show_price_public && !isQuoteOnly
+      ? product.price_usd && product.price_usd > 0
+        ? { price: product.price_usd.toFixed(2), priceCurrency: 'USD' }
+        : product.price_ghs && product.price_ghs > 0
+          ? { price: product.price_ghs.toFixed(2), priceCurrency: 'GHS' }
+          : {}
+      : {};
+
   const productJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -103,6 +113,7 @@ async function ProductDetailContent({ id }: { id: string }) {
       '@type': 'Offer',
       url: `${SITE_URL}/products/${encodeURIComponent(product.id)}`,
       availability: availabilityUrl,
+      ...publicOfferPrice,
       seller: {
         '@type': 'Organization',
         name: SITE_NAME,

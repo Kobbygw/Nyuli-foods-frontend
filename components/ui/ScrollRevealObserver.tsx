@@ -9,6 +9,14 @@ export function ScrollRevealObserver() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+    // Skip global DOM mutation observer on heavy Admin/Buyer portal routes
+    if (pathname && (pathname.startsWith('/admin') || pathname.startsWith('/portal'))) {
+      if (observerRef.current) {
+        observerRef.current.disconnect();
+        observerRef.current = null;
+      }
+      return;
+    }
 
     if (observerRef.current) {
       observerRef.current.disconnect();

@@ -69,15 +69,15 @@ export function getClientAccessToken(): string | null {
 export function isJwtExpired(token: string, skewSeconds = 5): boolean {
   const payload = decodeJwtPayload(token);
   if (!payload || !payload.sub) return true;
-  if (!payload.exp) return false;
+  if (typeof payload.exp !== 'number') return true;
   return payload.exp * 1000 <= Date.now() + skewSeconds * 1000;
 }
 
 export function hasValidClientSession(): boolean {
-  // Require the cookie that middleware inspects so client & server never enter a redirect loop
-  const cookieToken = readCookieToken();
-  if (!cookieToken) return false;
-  return !isJwtExpired(cookieToken);
+  // Check cookie first, then sessionStorage/localStorage (supports same-host HttpOnly cookies in dev)
+  const token = getClientAccessToken();
+  if (!token) return false;
+  return !isJwtExpired(token);
 }
 
 export function emitSessionExpired(reason?: string) {
@@ -183,14 +183,15 @@ export function clearLocalAuthState() {
  * to redirectTarget (default /login), flushing Next.js router cache cleanly.
  */
 export async function performLogout(redirectTarget = '/login') {
+  // Revoke backend token_version FIRST while credentials/Bearer token are still attached
   try {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await api.auth.logout();
   } catch {
     // Non-blocking
   }
 
   try {
-    await api.auth.logout();
+    await fetch('/api/auth/logout', { method: 'POST' });
   } catch {
     // Non-blocking
   }

@@ -36,6 +36,14 @@ export function getProductWholesaleUnitPrice(
   return typeof val === 'number' && val > 0 ? val : null;
 }
 
+function normalizePricingUnit(raw?: string | null): PricingUnit {
+  const cleaned = (raw || 'kg').trim().toLowerCase();
+  if (cleaned === 'kg' || cleaned === 'lb' || cleaned === 'carton' || cleaned === 'bag') {
+    return cleaned;
+  }
+  return 'kg';
+}
+
 export function formatProductRateSummary(
   product: Product,
   currency: CurrencyType,
@@ -45,7 +53,11 @@ export function formatProductRateSummary(
   cartonRateLabel: string | null;
   wholesaleLabel: string | null;
 } {
-  const unit = (product.pricingUnit || 'kg') as PricingUnit;
+  const isQuoteOnly = (product.priceMode || '').trim().toLowerCase() === 'request a quote';
+  if (isQuoteOnly) {
+    return { unitRateLabel: null, cartonRateLabel: null, wholesaleLabel: null };
+  }
+  const unit = normalizePricingUnit(product.pricingUnit);
   const isWeight = unit === 'kg' || unit === 'lb';
   const weight = isWeight && product.weightPerCarton && product.weightPerCarton > 0 ? product.weightPerCarton : 1;
   const base = getProductBaseUnitPrice(product, currency);
@@ -106,10 +118,15 @@ export function calculateProductLine(
   product: Product,
   cartons: number,
   currency: CurrencyType,
-  allowWholesale = true
+  allowWholesale = true,
+  aggregatedCartonsForTier?: number
 ): OrderLineItem {
   const qty = Math.max(1, Math.floor(Number(cartons) || 1));
-  const unit = (product.pricingUnit || 'kg') as PricingUnit;
+  const tierQty =
+    typeof aggregatedCartonsForTier === 'number' && aggregatedCartonsForTier > 0
+      ? Math.max(qty, Math.floor(aggregatedCartonsForTier))
+      : qty;
+  const unit = normalizePricingUnit(product.pricingUnit);
   const isWeight = unit === 'kg' || unit === 'lb';
   const unitsPerCarton =
     isWeight && product.weightPerCarton && product.weightPerCarton > 0
@@ -125,7 +142,7 @@ export function calculateProductLine(
   let effectiveUnitPrice: number | null = null;
   let tierApplied: 'standard' | 'wholesale' | 'quote' = 'quote';
 
-  if (allowWholesale && bulkMin && bulkMin > 0 && qty >= bulkMin && bulkPrice) {
+  if (allowWholesale && bulkMin && bulkMin > 0 && tierQty >= bulkMin && bulkPrice) {
     effectiveUnitPrice = Math.round(bulkPrice * 100) / 100;
     tierApplied = 'wholesale';
   } else if (basePrice) {
@@ -186,13 +203,21 @@ export function calculateCartPricing(
   let pricedSubtotal = 0;
   let hasUnpricedItems = false;
 
+  // Aggregate quantities per SKU first so wholesale thresholds match backend calculate_order_pricing
+  const skuQtyTotals = new Map<string, number>();
+  for (const item of cart) {
+    const q = Math.max(1, Math.floor(Number(item.qty) || 1));
+    skuQtyTotals.set(item.productId, (skuQtyTotals.get(item.productId) || 0) + q);
+  }
+
   const lines = cart.map((cartItem) => {
     const product = products.find((p) => p.id === cartItem.productId);
     if (!product) {
       hasUnpricedItems = true;
       return { cartItem };
     }
-    const line = calculateProductLine(product, cartItem.qty, currency, allowWholesale);
+    const aggregatedQty = skuQtyTotals.get(cartItem.productId) ?? cartItem.qty;
+    const line = calculateProductLine(product, cartItem.qty, currency, allowWholesale, aggregatedQty);
     if (line.lineTotal === null) {
       hasUnpricedItems = true;
     } else {

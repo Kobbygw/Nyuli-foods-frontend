@@ -54,7 +54,7 @@ export function ColdChainTelemetryPanel({
   useEffect(() => {
     let active = true;
     api.telemetry
-      .getRadar()
+      .getRadar(orderId)
       .then((all) => {
         if (!active) return;
         const matched = all.filter(

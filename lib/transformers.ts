@@ -65,7 +65,8 @@ export function transformProduct(raw: any): Product {
     galleryList = raw.gallery;
   } else if (typeof raw.gallery === 'string') {
     try {
-      galleryList = JSON.parse(raw.gallery);
+      const parsed = JSON.parse(raw.gallery);
+      galleryList = Array.isArray(parsed) ? parsed : [];
     } catch {
       galleryList = raw.gallery ? [raw.gallery] : [];
     }
@@ -374,6 +375,7 @@ export function transformDocument(raw: any): ExportDocument {
     hasFile: Boolean(raw.hasFile ?? raw.has_file ?? storagePath),
     uploadedByRole: (raw.uploadedByRole ?? raw.uploaded_by_role ?? 'admin') as UserRole,
     issuer: raw.issuer || 'NYULI Foods Operations',
+    certificateNo: raw.certificateNo ?? raw.certificate_no ?? undefined,
     status: raw.status || 'Verified',
   };
 }
@@ -438,6 +440,7 @@ export function transformAdminUser(raw: any): User {
   const initials = name
     ? name
         .split(' ')
+        .filter(Boolean)
         .map((n: string) => n[0])
         .join('')
         .slice(0, 2)
@@ -449,10 +452,11 @@ export function transformAdminUser(raw: any): User {
     role: (raw.role || 'admin') as UserRole,
     name: name,
     email: raw.email || '',
-    company: 'NYULI Foods',
+    company: raw.company || 'NYULI Foods',
     initials: initials,
     buyerId: raw.buyer_id || raw.buyerId || undefined,
     isActive: raw.is_active ?? raw.isActive ?? true,
+    emailVerified: raw.email_verified ?? raw.emailVerified ?? undefined,
     createdAt: raw.created_at ?? raw.createdAt ?? '',
   };
 }

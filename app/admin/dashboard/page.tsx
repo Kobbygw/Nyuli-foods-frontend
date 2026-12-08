@@ -127,7 +127,9 @@ export default function AdminDashboardPage() {
   );
   const deliveredOrders = scopedOrders.filter((o) => o.statusLabel === 'Delivered');
 
-  const pendingBuyers = scopedBuyers.filter((b) => b.status === 'Pending Admin Approval');
+  const pendingBuyers = scopedBuyers.filter(
+    (b) => b.status === 'Pending Admin Approval' || Boolean(b.pendingUpgradeType)
+  );
   const activeBuyers = scopedBuyers.filter((b) => b.status === 'Active');
   const newInquiries = inquiries.filter((i) => (i.status || '').toLowerCase() === 'new');
 

@@ -20,8 +20,11 @@ import {
   transformAdminInvitation,
 } from './transformers';
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'
+).replace(/\/+$/, '');
+
+const DEFAULT_API_TIMEOUT_MS = 25_000;
 
 function readBrowserAccessToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -56,17 +59,29 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
   }
 
   let response: Response;
+  const controller = options.signal ? null : new AbortController();
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), DEFAULT_API_TIMEOUT_MS)
+    : null;
   try {
     response = await fetch(url, {
       ...options,
       headers,
       credentials: 'include', // Include cross-origin session cookies alongside Bearer header
+      signal: options.signal ?? controller?.signal,
     });
   } catch (networkErr: unknown) {
-    const rawMsg = networkErr instanceof Error ? networkErr.message : 'Network error';
+    const isAbort = networkErr instanceof DOMException && networkErr.name === 'AbortError';
+    const rawMsg = isAbort
+      ? 'Request timed out'
+      : networkErr instanceof Error
+        ? networkErr.message
+        : 'Network error';
     throw new Error(
       `Unable to reach API server (${rawMsg}). If the backend is waking up or deploying, please wait a few seconds and try again.`
     );
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 
   if (!response.ok) {
@@ -155,7 +170,7 @@ async function downloadProtectedBlob(endpoint: string, fallbackFilename: string)
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(blobUrl);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
 export const api = {
@@ -575,7 +590,10 @@ export const api = {
 
   // Cold-Chain Telemetry Radar
   telemetry: {
-    getRadar: () => fetchAPI<TelemetryRecord[]>('/telemetry/radar'),
+    getRadar: (orderId?: string) => {
+      const qs = orderId ? `?order_id=${encodeURIComponent(orderId)}` : '';
+      return fetchAPI<TelemetryRecord[]>(`/telemetry/radar${qs}`);
+    },
     logSensorReading: (data: Partial<TelemetryRecord>) =>
       fetchAPI<TelemetryRecord>('/telemetry/log', {
         method: 'POST',
@@ -1014,30 +1032,10 @@ export const api = {
       if (params.dateFrom) qs.set('date_from', params.dateFrom);
       if (params.dateTo) qs.set('date_to', params.dateTo);
       const suffix = qs.toString() ? `?${qs.toString()}` : '';
-
-      const headers = new Headers();
-      if (typeof window !== 'undefined') {
-        const token = readBrowserAccessToken();
-        if (token) headers.set('Authorization', `Bearer ${token}`);
-      }
-
-      const res = await fetch(`${API_BASE_URL}/audit-logs/export${suffix}`, {
-        method: 'GET',
-        headers,
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        throw new Error('Failed to export audit logs CSV.');
-      }
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = `nyuli-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
+      await downloadProtectedBlob(
+        `/audit-logs/export${suffix}`,
+        `nyuli-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+      );
     },
   },
 };

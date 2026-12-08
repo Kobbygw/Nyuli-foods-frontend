@@ -31,6 +31,8 @@ export function ProductForm({ product }: ProductFormProps) {
   const [image, setImage] = useState(product?.image || '');
   const [processingType, setProcessingType] = useState(product?.processingType || 'Peeled & Cut');
   const [packaging, setPackaging] = useState(product?.packaging || 'Export Cartons (10kg)');
+  const [packagingType, setPackagingType] = useState<string>(product?.packagingType || 'Bulk Cartons');
+  const [shelfLife, setShelfLife] = useState(product?.shelfLife || '24 Months at -18°C');
   const [moq, setMoq] = useState(product?.moq || 'Confirmed per Order');
   const [availability, setAvailability] = useState<ProductAvailability>(
     product?.availability || 'In Stock'
@@ -83,6 +85,13 @@ export function ProductForm({ product }: ProductFormProps) {
     const isCalculated = priceMode === 'Calculated';
     const nextPriceGhs = isCalculated && Number(priceGhs) > 0 ? Number(priceGhs) : null;
     const nextPriceUsd = isCalculated && Number(priceUsd) > 0 ? Number(priceUsd) : null;
+    if (isCalculated && !nextPriceGhs && !nextPriceUsd) {
+      showToast(
+        'Enter at least one GHS or USD unit rate for Calculated Price mode, or switch to Quote on Proforma.',
+        'error'
+      );
+      return;
+    }
     const nextWholesaleMin =
       isCalculated && Number(wholesaleMinCartons) > 0
         ? Math.floor(Number(wholesaleMinCartons))
@@ -103,6 +112,8 @@ export function ProductForm({ product }: ProductFormProps) {
         image: image.trim(),
         processingType: processingType.trim(),
         packaging: packaging.trim(),
+        packagingType: packagingType as Product['packagingType'],
+        shelfLife: shelfLife.trim(),
         moq: moq.trim(),
         availability,
         storage: storage.trim(),
@@ -262,6 +273,33 @@ export function ProductForm({ product }: ProductFormProps) {
               placeholder="e.g. Export Cartons (10kg)"
               value={packaging}
               onChange={(e) => setPackaging(e.target.value)}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Packaging Type
+            </label>
+            <select
+              value={packagingType}
+              onChange={(e) => setPackagingType(e.target.value)}
+              className="input-field"
+            >
+              <option value="Bulk Cartons">Bulk Cartons</option>
+              <option value="Vacuum Packs">Vacuum Packs</option>
+              <option value="Retail Pouches">Retail Pouches</option>
+              <option value="Food Service Bags">Food Service Bags</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-medium text-ink mb-1">
+              Shelf Life
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. 24 Months at -18°C"
+              value={shelfLife}
+              onChange={(e) => setShelfLife(e.target.value)}
               className="input-field"
             />
           </div>

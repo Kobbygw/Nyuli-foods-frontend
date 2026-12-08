@@ -82,7 +82,7 @@ export function PublicFooter() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/portal/catalog" className="hover:text-white transition-colors">
+                  <Link href="/login?redirect=%2Fportal%2Fcatalog" className="hover:text-white transition-colors">
                     Wholesale Order Desk
                   </Link>
                 </li>

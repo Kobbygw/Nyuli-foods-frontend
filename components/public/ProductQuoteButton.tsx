@@ -26,7 +26,7 @@ export function ProductQuoteButton({ productName }: ProductQuoteButtonProps) {
         </button>
 
         <Link
-          href="/portal/catalog"
+          href="/login?redirect=%2Fportal%2Fcatalog"
           className="inline-flex items-center gap-2 border border-forest text-forest hover:bg-sage/40 text-[14px] font-medium px-5 py-2.5 rounded transition-colors"
         >
           <span>Order in Buyer Portal</span>

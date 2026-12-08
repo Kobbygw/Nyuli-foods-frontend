@@ -18,34 +18,30 @@ export default function BuyerPortalLayout({
   children: React.ReactNode;
 }) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [routeRefreshing, setRouteRefreshing] = useState(true);
   const pathname = usePathname();
   const router = useRouter();
-  const { user, sidebarCollapsed, hasSynced, syncFromBackend } = usePlatformStore();
+  const userId = usePlatformStore((s) => s.user?.id);
+  const userRole = usePlatformStore((s) => s.user?.role);
+  const sidebarCollapsed = usePlatformStore((s) => s.sidebarCollapsed);
+  const hasSynced = usePlatformStore((s) => s.hasSynced);
+  const syncFromBackend = usePlatformStore((s) => s.syncFromBackend);
 
   useEffect(() => {
-    if (user?.id && user.role === 'admin') {
+    if (userId && userRole === 'admin') {
       router.replace('/admin/dashboard');
     }
-  }, [user?.id, user?.role, router]);
+  }, [userId, userRole, router]);
 
-  // Trigger a fresh live backend sync on every Buyer Portal sidebar/page navigation
+  // Background-refresh store on route changes without unmounting children (respects sync cooldown)
   useEffect(() => {
-    let active = true;
-    setRouteRefreshing(true);
-    syncFromBackend(true).finally(() => {
-      if (active) setRouteRefreshing(false);
-    });
-    return () => {
-      active = false;
-    };
+    void syncFromBackend(false);
   }, [pathname, syncFromBackend]);
 
   // Silently refresh data when switching back to this browser tab
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void syncFromBackend(true);
+        void syncFromBackend(false);
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -85,6 +81,10 @@ export default function BuyerPortalLayout({
     if (path === '/portal/shipments') return [...crumbs, { label: 'Active Shipments' }];
     if (path === '/portal/documents') return [...crumbs, { label: 'Documents' }];
     if (path === '/portal/settings') return [...crumbs, { label: 'Settings' }];
+    if (path === '/portal/notifications') return [...crumbs, { label: 'Notifications' }];
+    if (path.startsWith('/portal/order-confirmation')) {
+      return [...crumbs, { label: 'Orders', href: '/portal/orders' }, { label: 'Confirmation' }];
+    }
     return crumbs;
   };
 
@@ -109,7 +109,7 @@ export default function BuyerPortalLayout({
             onOpenMobileMenu={() => setMobileDrawerOpen(true)}
           />
           <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto overflow-x-clip">
-            {hasSynced && !routeRefreshing ? (
+            {hasSynced ? (
               <>
                 <EmailVerificationBanner />
                 {children}

@@ -403,7 +403,7 @@ export default function AdminSettingsPage() {
             className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13px] font-medium px-4 py-2 rounded transition-colors shadow-xs cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Add Delivery Method</span>
+            <span>Add Delivery Method</span>
           </button>
         </div>
 
@@ -602,10 +602,11 @@ export default function AdminSettingsPage() {
           <div className="sm:col-span-2 pt-2">
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2.5 rounded transition-colors shadow-xs cursor-pointer"
+              disabled={savingIdentity}
+              className="inline-flex items-center gap-1.5 bg-forest hover:bg-forest-dark text-white text-[13.5px] font-medium px-5 py-2.5 rounded transition-colors shadow-xs cursor-pointer disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
-              <span>Save Trade Settings</span>
+              <span>{savingIdentity ? 'Saving...' : 'Save Trade Settings'}</span>
             </button>
           </div>
         </form>

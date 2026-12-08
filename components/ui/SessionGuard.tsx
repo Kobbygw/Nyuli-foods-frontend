@@ -69,8 +69,10 @@ export function SessionGuard() {
 
   const handleReauthenticate = async () => {
     setRedirecting(true);
+    const search = typeof window !== 'undefined' ? window.location.search : '';
+    const candidate = pathname ? `${pathname}${search}` : '';
     const safeRedirect =
-      pathname && isSafeInternalRedirect(pathname) ? pathname : '';
+      candidate && isSafeInternalRedirect(candidate) ? candidate : '';
     const params = new URLSearchParams({ reason: 'session_expired' });
     if (safeRedirect) {
       params.set('redirect', safeRedirect);
