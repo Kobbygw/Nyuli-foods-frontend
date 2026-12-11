@@ -49,7 +49,7 @@ export default function BuyerNotificationsPage() {
           myNotifs.map((n) => (
             <Link
               key={n.id}
-              href={n.route}
+              href={n.route || '/portal/dashboard'}
               onClick={() => markNotificationRead(n.id)}
               className={cn(
                 'block p-5 hover:bg-offwhite transition-colors',

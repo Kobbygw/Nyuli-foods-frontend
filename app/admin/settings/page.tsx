@@ -215,20 +215,31 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleRevokeInvitation = async (inv: AdminInvitation) => {
-    if (!confirm(`Revoke the pending onboarding invitation for "${inv.name}" (${inv.email})?`)) {
-      return;
-    }
-    setRevokingInviteId(inv.id);
-    try {
-      await api.adminUsers.revokeInvitation(inv.id);
-      setInvitations((prev) => prev.filter((item) => item.id !== inv.id));
-      showToast(`Invitation for ${inv.email} revoked.`);
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to revoke invitation.', 'error');
-    } finally {
-      setRevokingInviteId(null);
-    }
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+
+  const handleRevokeInvitation = (inv: AdminInvitation) => {
+    setPendingConfirm({
+      title: 'Revoke Admin Invitation',
+      message: `Revoke the pending onboarding invitation for "${inv.name}" (${inv.email})?`,
+      confirmLabel: 'Revoke Invitation',
+      onConfirm: async () => {
+        setRevokingInviteId(inv.id);
+        try {
+          await api.adminUsers.revokeInvitation(inv.id);
+          setInvitations((prev) => prev.filter((item) => item.id !== inv.id));
+          showToast(`Invitation for ${inv.email} revoked.`);
+        } catch (err: any) {
+          showToast(err?.message || 'Failed to revoke invitation.', 'error');
+        } finally {
+          setRevokingInviteId(null);
+        }
+      },
+    });
   };
 
   const handleToggleAdminStatus = async (targetUser: User) => {
@@ -253,29 +264,28 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleDeleteAdmin = async (targetUser: User) => {
+  const handleDeleteAdmin = (targetUser: User) => {
     if (targetUser.id === user.id) {
       showToast('Safety lock: You cannot delete your own active administrator account.', 'error');
       return;
     }
-    if (
-      !confirm(
-        `Are you sure you want to permanently remove administrator account "${targetUser.name || targetUser.email}"?`
-      )
-    ) {
-      return;
-    }
-
-    setDeletingAdminId(targetUser.id);
-    try {
-      await api.adminUsers.delete(targetUser.id);
-      setAdminUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
-      showToast(`Administrator account ${targetUser.email} removed.`);
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to delete administrator account.', 'error');
-    } finally {
-      setDeletingAdminId(null);
-    }
+    setPendingConfirm({
+      title: 'Remove Administrator Account',
+      message: `Are you sure you want to permanently remove administrator account "${targetUser.name || targetUser.email}"?`,
+      confirmLabel: 'Remove Admin',
+      onConfirm: async () => {
+        setDeletingAdminId(targetUser.id);
+        try {
+          await api.adminUsers.delete(targetUser.id);
+          setAdminUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
+          showToast(`Administrator account ${targetUser.email} removed.`);
+        } catch (err: any) {
+          showToast(err?.message || 'Failed to delete administrator account.', 'error');
+        } finally {
+          setDeletingAdminId(null);
+        }
+      },
+    });
   };
 
   const openAddModal = (market: MarketType) => {
@@ -345,14 +355,20 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to remove delivery method "${name}"?`)) return;
-    try {
-      await deleteDeliveryMethod(id);
-      showToast(`Removed delivery method: ${name}`);
-    } catch (err: any) {
-      showToast('Failed to delete delivery method.', 'error');
-    }
+  const handleDelete = (id: string, name: string) => {
+    setPendingConfirm({
+      title: 'Remove Delivery Method',
+      message: `Are you sure you want to remove delivery method "${name}"?`,
+      confirmLabel: 'Remove Method',
+      onConfirm: async () => {
+        try {
+          await deleteDeliveryMethod(id);
+          showToast(`Removed delivery method: ${name}`);
+        } catch (err: any) {
+          showToast('Failed to delete delivery method.', 'error');
+        }
+      },
+    });
   };
 
   const currentTabMethods = deliveryMethods.filter(
@@ -1085,6 +1101,41 @@ export default function AdminSettingsPage() {
           </form>
         </Modal>
       )}
+
+      <Modal
+        isOpen={pendingConfirm !== null}
+        onClose={() => setPendingConfirm(null)}
+        title={pendingConfirm?.title || 'Confirm Action'}
+        maxWidth="sm"
+      >
+        {pendingConfirm && (
+          <div className="space-y-4">
+            <p className="text-[13.5px] text-ink-secondary leading-relaxed">
+              {pendingConfirm.message}
+            </p>
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-hairline">
+              <button
+                type="button"
+                onClick={() => setPendingConfirm(null)}
+                className="border border-hairline hover:bg-offwhite px-4 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const action = pendingConfirm.onConfirm;
+                  setPendingConfirm(null);
+                  await action();
+                }}
+                className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer"
+              >
+                {pendingConfirm.confirmLabel}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
 import { Badge } from '@/components/ui/Badge';
 import { PublicHeader } from '@/components/public/PublicHeader';
@@ -44,13 +43,20 @@ import {
 const HERO_IMAGES = [
   'https://images.unsplash.com/photo-1630384060421-cb20d0e0649d?auto=format&fit=crop&w=2000&q=85',
   'https://images.unsplash.com/photo-1632667356651-eb7ad6f8ecfb?w=1920&auto=format&fit=crop&q=85',
-  'https://media.istockphoto.com/id/2237288071/photo/african-agriculture-entrepreneur-woman-farmer-harvests-ripe-tomatoes-in-her-field-with-a-smile.webp?a=1&b=1&s=612x612&w=0&k=20&c=jXqLEA_lgHKk11m458f6TllSZyNi2OYkxiAM-q9zxb0=',
-  'https://media.istockphoto.com/id/1081492708/photo/full-length-of-farmer-watering-on-land.webp?a=1&b=1&s=612x612&w=0&k=20&c=nPJ7Isvq9Iik46rzS5OEiHp6pgx-fyXJh1qxoHNO-Ng=',
-  'https://media.istockphoto.com/id/2203465458/photo/eco-friendly-market-sustainable-shopping-customer-receives-a-bag-of-fresh-produce-from.webp?a=1&b=1&s=612x612&w=0&k=20&c=zsjU8_y7n8zKXgORGcoi3_RiyaVhELOFs5Y8aMQtoSI=',
+  'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=2000&q=85',
+  'https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=2000&q=85',
+  'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&fit=crop&w=2000&q=85',
 ];
 
-export default function HomePage() {
-  const router = useRouter();
+interface HomePageProps {
+  initialProducts?: Product[];
+  initialSiteContent?: Record<string, any>;
+}
+
+export default function HomePage({
+  initialProducts = [],
+  initialSiteContent = {},
+}: HomePageProps) {
   const { products, siteContent, addToCartWithQty, syncFromBackend } = usePlatformStore();
 
   const [activeHeroImg, setActiveHeroImg] = useState(0);
@@ -62,20 +68,27 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, []);
 
-  const hero = siteContent.hero?.content_data || DEFAULT_HERO_CONTENT;
-  const pillars: any[] = siteContent.pillars?.content_data?.items || DEFAULT_OPERATIONAL_PILLARS;
-  const seasonalCalendar = siteContent.seasonal_calendar?.content_data || {};
+  const effectiveSiteContent =
+    Object.keys(siteContent).length > 0 ? siteContent : initialSiteContent;
+  const effectiveProducts = products.length > 0 ? products : initialProducts;
+
+  const hero = effectiveSiteContent.hero?.content_data || DEFAULT_HERO_CONTENT;
+  const heroHighlights: string[] = Array.isArray(hero.highlights)
+    ? hero.highlights.filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+    : DEFAULT_HERO_CONTENT.highlights || [];
+  const pillars: any[] = effectiveSiteContent.pillars?.content_data?.items || DEFAULT_OPERATIONAL_PILLARS;
+  const seasonalCalendar = effectiveSiteContent.seasonal_calendar?.content_data || {};
   const activeSeasonalCrops = (
     seasonalCalendar.crops || DEFAULT_SEASONAL_CROPS
   ).filter((c: any) => c.isActive !== false);
-  const infrastructure = siteContent.infrastructure?.content_data || DEFAULT_INFRASTRUCTURE;
-  const sustainability = siteContent.sustainability?.content_data || DEFAULT_SUSTAINABILITY;
+  const infrastructure = effectiveSiteContent.infrastructure?.content_data || DEFAULT_INFRASTRUCTURE;
+  const sustainability = effectiveSiteContent.sustainability?.content_data || DEFAULT_SUSTAINABILITY;
   const certifications = (
-    siteContent.certifications?.content_data?.certifications || DEFAULT_CERTIFICATIONS
+    effectiveSiteContent.certifications?.content_data?.certifications || DEFAULT_CERTIFICATIONS
   ).filter((c: any) => c.isPublished !== false);
-  const contactInfo = siteContent.contact_info?.content_data || DEFAULT_CONTACT_INFO;
+  const contactInfo = effectiveSiteContent.contact_info?.content_data || DEFAULT_CONTACT_INFO;
 
-  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [loadingProducts, setLoadingProducts] = useState(initialProducts.length === 0);
   const [selectedProduce, setSelectedProduce] = useState<Product | null>(null);
   const [quoteModalProduct, setQuoteModalProduct] = useState<string | null>(null);
   const [inquiryProduct, setInquiryProduct] = useState<string | undefined>(undefined);
@@ -92,7 +105,7 @@ export default function HomePage() {
     };
   }, [syncFromBackend]);
 
-  const publicProducts = products.filter((p) => p.publishedPublic);
+  const publicProducts = effectiveProducts.filter((p) => p.publishedPublic);
   const featuredProducts = publicProducts.slice(0, 4);
 
   const handleInquireProduct = (productName: string) => {
@@ -147,6 +160,11 @@ export default function HomePage() {
 
           <div className="max-w-[1240px] mx-auto px-5 sm:px-8 lg:px-10 relative z-10 w-full">
             <div className="max-w-[720px] animate-fade-in-up">
+              {hero.eyebrow && (
+                <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-xs border border-white/20 rounded text-[12px] font-medium text-gold mb-4">
+                  <span>{hero.eyebrow}</span>
+                </div>
+              )}
               <h1 className="font-heading font-semibold text-[28px] xs:text-[34px] sm:text-[46px] lg:text-[54px] leading-[1.14] tracking-tight mb-5 text-balance">
                 {hero.headline}
               </h1>
@@ -189,6 +207,18 @@ export default function HomePage() {
                   );
                 })()}
               </div>
+              {heroHighlights.length > 0 && (
+                <div className="mt-7 flex flex-wrap items-center gap-2.5">
+                  {heroHighlights.slice(0, 3).map((highlight: string, idx: number) => (
+                    <span
+                      key={`${highlight}-${idx}`}
+                      className="inline-flex items-center text-[12px] font-medium text-white/90 bg-white/10 backdrop-blur-xs border border-white/20 px-3 py-1 rounded"
+                    >
+                      {highlight}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>

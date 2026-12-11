@@ -180,14 +180,22 @@ export default function AdminOrderDetailPage() {
     if (!id) return;
     setSyncing(true);
     try {
-      const refreshed = await api.orders.get(id);
+      const [refreshed, txs] = await Promise.all([
+        api.orders.get(id),
+        api.payments.listForOrder(id).catch(() => null),
+        usePlatformStore.getState().syncFromBackend(true),
+      ]);
       if (refreshed) {
         setFetchedOrder(refreshed);
         usePlatformStore.setState((state) => ({
           orders: state.orders.map((o) => (o.id === refreshed.id ? refreshed : o)),
         }));
       }
-      showToast('Consignment data refreshed from live database.');
+      if (txs) {
+        setTransactions(txs);
+      }
+      setTelemetryRefreshKey((k) => k + 1);
+      showToast('Consignment, documents, telemetry, and payments refreshed.');
     } catch {
       showToast('Failed to refresh consignment data.', 'error');
     } finally {
@@ -501,6 +509,16 @@ export default function AdminOrderDetailPage() {
                 PO: {order.buyerPoNumber}
               </span>
             )}
+            {order.isGuest && (
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                Guest Checkout
+              </span>
+            )}
+            {order.trackingCode && (
+              <span className="text-[11.5px] font-mono font-semibold text-forest bg-offwhite border border-hairline px-2 py-0.5 rounded">
+                Track: {order.trackingCode}
+              </span>
+            )}
             <span className="text-[11px] font-bold uppercase tracking-wider text-forest bg-sage/60 px-2 py-0.5 rounded">
               {profile.shortBadge}
             </span>
@@ -518,7 +536,7 @@ export default function AdminOrderDetailPage() {
           </p>
           <p className="font-semibold text-ink">{buyer?.company || order.buyerCompany}</p>
           <p className="text-ink-secondary">
-            {buyer?.contact || order.contactName} · {buyer?.email || order.country}
+            {buyer?.contact || order.contactName} · {buyer?.email || order.guestEmail || order.country}
           </p>
         </div>
       </div>

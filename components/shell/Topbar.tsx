@@ -164,7 +164,7 @@ export function Topbar({ pageTitle, breadcrumbs, onOpenMobileMenu }: TopbarProps
                   myNotifs.map((n) => (
                     <Link
                       key={n.id}
-                      href={n.route}
+                      href={n.route || (user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard')}
                       onClick={() => {
                         markNotificationRead(n.id);
                         setShowNotifs(false);

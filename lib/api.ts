@@ -3,7 +3,7 @@
  * Connects the Next.js frontend to the FastAPI / Supabase backend engine.
  */
 
-import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord, PaystackConfig, PaystackInitResult, PaymentTransaction, PaystackVerifyResult, AuditLogEntry, AuditLogListResponse, AuditLogQueryParams, AdminPaymentLedgerResponse, CurrencyLedgerTotals } from '@/types';
+import { Product, Order, Buyer, ExportDocument, LogisticsDetails, MarketType, CurrencyType, DeliveryMethod, User, AdminInvitation, InvitationVerifyInfo, Notification, OrderMessage, TelemetryRecord, PaystackConfig, PaystackInitResult, PaymentTransaction, PaystackVerifyResult, AuditLogEntry, AuditLogListResponse, AuditLogQueryParams, AdminPaymentLedgerResponse, CurrencyLedgerTotals, GuestCheckoutPayload, GuestCheckoutResult, PublicTrackedOrder, OrderLineItem, AccountType, OrderStatusLabel, MilestoneIndex, PaymentStatus } from '@/types';
 import { emitSessionExpired } from './auth';
 import {
   transformProduct,
@@ -19,28 +19,13 @@ import {
   transformAdminUser,
   transformAdminInvitation,
 } from './transformers';
+import { getBrowserAccessToken } from './token';
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'
 ).replace(/\/+$/, '');
 
 const DEFAULT_API_TIMEOUT_MS = 25_000;
-
-function readBrowserAccessToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  const fromCookie = document.cookie
-    .split('; ')
-    .find((row) => row.startsWith('nyuli_access_token='))
-    ?.split('=')[1];
-  if (fromCookie) return fromCookie;
-  try {
-    const fromSession = sessionStorage.getItem('nyuli_access_token');
-    if (fromSession) return fromSession;
-  } catch {
-    // Non-blocking
-  }
-  return localStorage.getItem('nyuli_access_token') || null;
-}
 
 async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
@@ -52,7 +37,7 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
 
   // Attach JWT Bearer token from cookie / sessionStorage / localStorage for cross-origin API calls
   if (typeof window !== 'undefined' && !headers.has('Authorization')) {
-    const token = readBrowserAccessToken();
+    const token = getBrowserAccessToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
@@ -130,7 +115,7 @@ async function downloadProtectedBlob(endpoint: string, fallbackFilename: string)
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
   const headers = new Headers();
   if (typeof window !== 'undefined') {
-    const token = readBrowserAccessToken();
+    const token = getBrowserAccessToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
@@ -217,9 +202,19 @@ export const api = {
           method: 'POST',
         }
       ),
+    resendVerificationPublic: (email: string) =>
+      fetchAPI<{ sent: boolean; already_verified: boolean; message: string }>(
+        '/auth/resend-verification-public',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        }
+      ),
     verifyInvitation: async (token: string): Promise<InvitationVerifyInfo> => {
-      const params = new URLSearchParams({ token });
-      const raw = await fetchAPI<any>(`/auth/invitations/verify?${params.toString()}`);
+      const raw = await fetchAPI<any>('/auth/invitations/verify', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      });
       return {
         valid: Boolean(raw.valid),
         name: raw.name || '',
@@ -239,12 +234,11 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ email }),
       }),
-    verifyPasswordReset: (token: string) => {
-      const params = new URLSearchParams({ token });
-      return fetchAPI<{ valid: boolean; email: string }>(
-        `/auth/reset-password/verify?${params.toString()}`
-      );
-    },
+    verifyPasswordReset: (token: string) =>
+      fetchAPI<{ valid: boolean; email: string }>('/auth/reset-password/verify', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      }),
     resetPassword: (payload: { token: string; password: string }) =>
       fetchAPI<{ message: string }>('/auth/reset-password', {
         method: 'POST',
@@ -1038,4 +1032,172 @@ export const api = {
       );
     },
   },
+
+  // Public Frictionless Guest Checkout, Guest Paystack & Tracking Code Lookup
+  publicCommerce: {
+    checkout: async (payload: GuestCheckoutPayload): Promise<GuestCheckoutResult> => {
+      const raw = await fetchAPI<any>('/public/checkout', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return {
+        orderId: raw.order_id || '',
+        trackingCode: raw.tracking_code || '',
+        currency: (raw.currency || 'GHS') as CurrencyType,
+        orderTotal: raw.order_total || 'Quote on Proforma',
+        totalAmount: raw.total_amount ?? null,
+        paymentStatus: (raw.payment_status || 'Unpaid') as PaymentStatus,
+        paystackEligible: Boolean(raw.paystack_eligible),
+        order: mapPublicTrackedOrder(raw.order),
+      };
+    },
+    trackByCode: async (trackingCode: string): Promise<PublicTrackedOrder> => {
+      const raw = await fetchAPI<any>(
+        `/public/track/${encodeURIComponent(trackingCode.trim().toUpperCase())}`
+      );
+      return mapPublicTrackedOrder(raw);
+    },
+    trackLookup: async (payload: {
+      trackingCode?: string;
+      orderId?: string;
+      email?: string;
+    }): Promise<PublicTrackedOrder> => {
+      const raw = await fetchAPI<any>('/public/track', {
+        method: 'POST',
+        body: JSON.stringify({
+          tracking_code: payload.trackingCode?.trim() || undefined,
+          order_id: payload.orderId?.trim() || undefined,
+          email: payload.email?.trim() || undefined,
+        }),
+      });
+      return mapPublicTrackedOrder(raw);
+    },
+    initializePaystack: async (
+      trackingCode: string,
+      callbackUrl?: string
+    ): Promise<PaystackInitResult> => {
+      const raw = await fetchAPI<any>('/public/payments/paystack/initialize', {
+        method: 'POST',
+        body: JSON.stringify({
+          tracking_code: trackingCode.trim().toUpperCase(),
+          callback_url: callbackUrl,
+        }),
+      });
+      return {
+        authorizationUrl: raw.authorization_url || '',
+        accessCode: raw.access_code || '',
+        reference: raw.reference || '',
+        amount: Number(raw.amount ?? raw.amount_major ?? 0),
+        currency: (raw.currency || 'GHS') as CurrencyType,
+        mode: raw.mode === 'live' ? 'live' : 'test',
+      };
+    },
+    verifyPaystack: async (
+      trackingCode: string,
+      reference: string
+    ): Promise<{
+      verified: boolean;
+      status: string;
+      alreadySettled: boolean;
+      order: PublicTrackedOrder;
+    }> => {
+      const raw = await fetchAPI<any>('/public/payments/paystack/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          tracking_code: trackingCode.trim().toUpperCase(),
+          reference: reference.trim(),
+        }),
+      });
+      return {
+        verified: Boolean(raw.verified),
+        status: raw.status || 'initialized',
+        alreadySettled: Boolean(raw.already_settled),
+        order: mapPublicTrackedOrder(raw.order),
+      };
+    },
+    downloadPdf: async (
+      trackingCode: string,
+      docType: 'proforma' | 'invoice' | 'packing_list' = 'invoice'
+    ): Promise<void> => {
+      await downloadProtectedBlob(
+        `/public/orders/${encodeURIComponent(trackingCode.trim().toUpperCase())}/pdf?doc_type=${encodeURIComponent(docType)}`,
+        `NYULI_${docType}_${trackingCode.trim().toUpperCase()}.pdf`
+      );
+    },
+  },
 };
+
+function mapPublicTrackedOrder(raw: any): PublicTrackedOrder {
+  const lineItems: OrderLineItem[] = Array.isArray(raw?.line_items)
+    ? raw.line_items.map((item: any) => ({
+        productId: item.productId ?? item.product_id ?? '',
+        productName: item.productName ?? item.product_name ?? '',
+        hsCode: item.hsCode ?? item.hs_code ?? '',
+        packaging: item.packaging ?? 'Export Cartons',
+        cartons: Number(item.cartons ?? 0),
+        pricingUnit: item.pricingUnit ?? item.pricing_unit ?? 'kg',
+        unitsPerCarton: Number(item.unitsPerCarton ?? item.units_per_carton ?? 1),
+        totalUnits: Number(item.totalUnits ?? item.total_units ?? 0),
+        currency: (item.currency ?? raw?.currency ?? 'GHS') as CurrencyType,
+        unitPrice: item.unitPrice ?? item.unit_price ?? null,
+        pricePerCarton: item.pricePerCarton ?? item.price_per_carton ?? null,
+        lineTotal: item.lineTotal ?? item.line_total ?? null,
+        tierApplied: item.tierApplied ?? item.tier_applied ?? 'quote',
+      }))
+    : [];
+
+  return {
+    orderId: raw?.order_id || '',
+    trackingCode: raw?.tracking_code || '',
+    isGuest: Boolean(raw?.is_guest),
+    statusLabel: (raw?.status_label || 'Pending Confirmation') as OrderStatusLabel,
+    milestoneIndex: (raw?.milestone_index ?? 0) as MilestoneIndex,
+    marketType: (raw?.market_type || 'domestic') as MarketType,
+    currency: (raw?.currency || 'GHS') as CurrencyType,
+    orderDate: raw?.order_date || '',
+    buyerAccountType: (raw?.buyer_account_type || 'individual') as AccountType,
+    contactName: raw?.contact_name || '',
+    buyerCompany: raw?.buyer_company || raw?.contact_name || '',
+    maskedEmail: raw?.masked_email || '',
+    maskedPhone: raw?.masked_phone || '',
+    destination: raw?.destination || '',
+    region: raw?.region || '',
+    city: raw?.city || '',
+    country: raw?.country || '',
+    deliveryMethod: raw?.delivery_method || '',
+    incoterm: raw?.incoterm || '',
+    paymentStatus: (raw?.payment_status || 'Unpaid') as PaymentStatus,
+    orderTotal: raw?.order_total || 'Quote on Proforma',
+    amountPaid: raw?.amount_paid || '—',
+    balance: raw?.balance || '100% Outstanding',
+    subtotalAmount: raw?.subtotal_amount ?? null,
+    totalAmount: raw?.total_amount ?? null,
+    paidAmount: Number(raw?.paid_amount ?? 0),
+    balanceAmount: raw?.balance_amount ?? null,
+    paymentRef: raw?.payment_ref || '',
+    paymentDate: raw?.payment_date || '',
+    paymentMethodUsed: raw?.payment_method_used || '',
+    lineItems,
+    logistics: {
+      carrier: raw?.logistics?.carrier || '',
+      containerNo: raw?.logistics?.containerNo || '',
+      trackingRef: raw?.logistics?.trackingRef || '',
+      dispatchDate: raw?.logistics?.dispatchDate || '',
+      eta: raw?.logistics?.eta || '',
+    },
+    timeline: Array.isArray(raw?.timeline) ? raw.timeline : [],
+    telemetry: Array.isArray(raw?.telemetry)
+      ? raw.telemetry.map((t: any) => ({
+          id: t.id || '',
+          carrier: t.carrier || '',
+          vessel: t.vessel || '',
+          route: t.route || '',
+          reeferTemp: t.reefer_temp ?? t.reeferTemp ?? '',
+          eta: t.eta || '',
+          status: t.status || '',
+          timestamp: t.timestamp || '',
+        }))
+      : [],
+    paystackEligible: Boolean(raw?.paystack_eligible),
+  };
+}

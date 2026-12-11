@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlatformStore } from '@/lib/store';
@@ -30,9 +30,11 @@ function LoginFormContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<{ message: string; isPending?: boolean } | null>(null);
+  const navigatingFromSubmitRef = useRef(false);
 
   // Only auto-redirect if a valid, non-expired JWT exists; purge stale cached users cleanly
   useEffect(() => {
+    if (navigatingFromSubmitRef.current) return;
     if (user?.id && user?.email) {
       if (hasValidClientSession()) {
         const target = isSafeInternalRedirect(redirectTarget, user.role)
@@ -79,6 +81,7 @@ function LoginFormContent() {
       const hadGuestCartOrPortalRedirect =
         userObj.role === 'admin' && (cart.length > 0 || redirectTarget.startsWith('/portal'));
 
+      navigatingFromSubmitRef.current = true;
       setClientSessionCookies(data.access_token, userObj.role, rememberMe ? 86400 : null);
       setUser(userObj);
       if (userObj.role === 'admin' && cart.length > 0) {
@@ -93,14 +96,13 @@ function LoginFormContent() {
         showToast(`Signed in successfully as ${userObj.name}`);
       }
 
-      // Honor safe redirect parameter (strictly respecting Admin <-> Buyer portal isolation)
-      if (isSafeInternalRedirect(redirectTarget, userObj.role)) {
-        router.push(redirectTarget);
-      } else if (userObj.role === 'admin') {
-        router.push('/admin/dashboard');
-      } else {
-        router.push('/portal/dashboard');
-      }
+      // Single deterministic redirect (strictly respecting Admin <-> Buyer portal isolation)
+      const target = isSafeInternalRedirect(redirectTarget, userObj.role)
+        ? redirectTarget
+        : userObj.role === 'admin'
+        ? '/admin/dashboard'
+        : '/portal/dashboard';
+      router.replace(target);
     } catch (err: unknown) {
       const message =
         err instanceof Error

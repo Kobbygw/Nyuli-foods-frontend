@@ -24,7 +24,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 * `NEXT_PUBLIC_API_URL`: FastAPI backend `/api/v1` base URL (e.g. `http://localhost:8000/api/v1`)
 * `NEXT_PUBLIC_SITE_URL`: Canonical public site URL (e.g. `https://nyulifoods.com`)
-* `JWT_SECRET_KEY` (optional server-only): Shared HS256 secret matching backend `SECRET_KEY` to enable cryptographic JWT verification in Edge Middleware
+* `JWT_SECRET_KEY` (**required in production**, server-only): Shared HS256 secret matching backend `SECRET_KEY` for fail-closed cryptographic JWT verification in Edge Middleware
 
 ## Verification
 

@@ -177,6 +177,9 @@ export function transformOrder(raw: any): Order {
   return {
     id: raw.id || '',
     buyerId: raw.buyerId ?? raw.buyer_id ?? '',
+    isGuest: Boolean(raw.isGuest ?? raw.is_guest ?? false),
+    guestEmail: raw.guestEmail ?? raw.guest_email ?? '',
+    trackingCode: raw.trackingCode ?? raw.tracking_code ?? '',
     buyerCompany: raw.buyerCompany ?? raw.buyer_company ?? '',
     buyerPoNumber: raw.buyerPoNumber ?? raw.buyer_po_number ?? '',
     buyerAccountType: (raw.buyerAccountType ?? raw.buyer_account_type ?? undefined) as AccountType | undefined,

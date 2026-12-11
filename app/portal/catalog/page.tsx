@@ -15,7 +15,7 @@ import { Filter, Search, X, Check, Eye, Package, LayoutGrid, Table2, ShoppingCar
 
 function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
   const router = useRouter();
-  const { products, buyers, user, addToCartWithQty, syncFromBackend } = usePlatformStore();
+  const { products, buyers, user, cart, addToCartWithQty, syncFromBackend } = usePlatformStore();
   const { showToast } = useToast();
 
   const currentBuyer = buyers.find(
@@ -527,10 +527,24 @@ function BuyerCatalogContent({ initialQuery }: { initialQuery: string }) {
                     {filteredProducts.map((p) => {
                       const outOfStock = isProductOutOfStock(p);
                       const qty = bulkQtys[p.id] || 0;
+                      const existingCartQty = cart
+                        .filter((c) => c.productId === p.id)
+                        .reduce((acc, c) => acc + c.qty, 0);
+                      const combinedQty = qty + existingCartQty;
                       const rate = formatProductRateSummary(p, caps.currency, true);
-                      const lineCalc =
+                      const combinedCalc =
                         qty > 0
-                          ? calculateProductLine(p, qty, caps.currency, true)
+                          ? calculateProductLine(p, combinedQty, caps.currency, true)
+                          : null;
+                      const lineCalc =
+                        qty > 0 && combinedCalc
+                          ? {
+                              ...combinedCalc,
+                              lineTotal:
+                                combinedCalc.pricePerCarton != null
+                                  ? Math.round(combinedCalc.pricePerCarton * qty * 100) / 100
+                                  : null,
+                            }
                           : null;
 
                       return (

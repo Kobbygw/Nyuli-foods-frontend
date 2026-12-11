@@ -22,6 +22,7 @@ import {
 import { SHIPMENT_MILESTONES } from './constants';
 import { resolveOrderFulfillment } from './buyer-capabilities';
 import { api } from './api';
+import { getBrowserAccessToken } from './token';
 import { isProductOutOfStock } from './utils';
 
 // Module-level deduplication & cooldown for syncFromBackend() to prevent mount request storms
@@ -40,19 +41,7 @@ function _formatActivityTime(): string {
 }
 
 function _getCurrentToken(): string {
-  if (typeof window === 'undefined') return '';
-  const fromCookie = document.cookie
-    .split('; ')
-    .find((row) => row.startsWith('nyuli_access_token='))
-    ?.split('=')[1];
-  if (fromCookie) return fromCookie;
-  try {
-    const fromSession = sessionStorage.getItem('nyuli_access_token');
-    if (fromSession) return fromSession;
-  } catch {
-    // Non-blocking
-  }
-  return localStorage.getItem('nyuli_access_token') || '';
+  return getBrowserAccessToken() || '';
 }
 
 interface PlatformStore {

@@ -112,6 +112,9 @@ export const PRODUCT_CATEGORIES = [
 
 export const PACKAGING_OPTIONS = [
   'Bulk Cartons',
+  'Vacuum Packs',
+  'Retail Pouches',
+  'Food Service Bags',
   'Custom Packaging',
 ] as const;
 

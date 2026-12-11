@@ -31,7 +31,9 @@ export function ProductForm({ product }: ProductFormProps) {
   const [image, setImage] = useState(product?.image || '');
   const [processingType, setProcessingType] = useState(product?.processingType || 'Peeled & Cut');
   const [packaging, setPackaging] = useState(product?.packaging || 'Export Cartons (10kg)');
-  const [packagingType, setPackagingType] = useState<string>(product?.packagingType || 'Bulk Cartons');
+  const [packagingType, setPackagingType] = useState<Product['packagingType']>(
+    product?.packagingType || 'Bulk Cartons'
+  );
   const [shelfLife, setShelfLife] = useState(product?.shelfLife || '24 Months at -18°C');
   const [moq, setMoq] = useState(product?.moq || 'Confirmed per Order');
   const [availability, setAvailability] = useState<ProductAvailability>(
@@ -112,7 +114,7 @@ export function ProductForm({ product }: ProductFormProps) {
         image: image.trim(),
         processingType: processingType.trim(),
         packaging: packaging.trim(),
-        packagingType: packagingType as Product['packagingType'],
+        packagingType,
         shelfLife: shelfLife.trim(),
         moq: moq.trim(),
         availability,
@@ -282,13 +284,14 @@ export function ProductForm({ product }: ProductFormProps) {
             </label>
             <select
               value={packagingType}
-              onChange={(e) => setPackagingType(e.target.value)}
+              onChange={(e) => setPackagingType(e.target.value as Product['packagingType'])}
               className="input-field"
             >
               <option value="Bulk Cartons">Bulk Cartons</option>
               <option value="Vacuum Packs">Vacuum Packs</option>
               <option value="Retail Pouches">Retail Pouches</option>
               <option value="Food Service Bags">Food Service Bags</option>
+              <option value="Custom Packaging">Custom Packaging</option>
             </select>
           </div>
           <div>

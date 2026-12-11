@@ -34,6 +34,7 @@ export function PublicHeader() {
   const navLinks = [
     { label: 'About Us', href: '/about' },
     { label: 'Products', href: '/products' },
+    { label: 'Track Order', href: '/track' },
     { label: 'Sustainability', href: '/sustainability' },
     { label: 'Food Safety', href: '/food-safety' },
     { label: 'Contact', href: '/contact' },

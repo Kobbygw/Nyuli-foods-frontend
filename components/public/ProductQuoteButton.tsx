@@ -34,20 +34,18 @@ export function ProductQuoteButton({ productName }: ProductQuoteButtonProps) {
         </Link>
       </div>
 
-      {open && (
-        <Modal
-          isOpen={open}
-          onClose={() => setOpen(false)}
-          title={`Request Quotation — ${productName}`}
-        >
-          <QuoteRequestForm
-            fixedProductName={productName}
-            compact
-            onCancel={() => setOpen(false)}
-            onDone={() => setOpen(false)}
-          />
-        </Modal>
-      )}
+      <Modal
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title={`Request Quotation — ${productName}`}
+      >
+        <QuoteRequestForm
+          fixedProductName={productName}
+          compact
+          onCancel={() => setOpen(false)}
+          onDone={() => setOpen(false)}
+        />
+      </Modal>
     </>
   );
 }

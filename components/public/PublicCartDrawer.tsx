@@ -170,6 +170,11 @@ export function PublicCartDrawer({ isOpen, onClose }: PublicCartDrawerProps) {
                           {pubPrice.compactLabel}
                         </p>
                       )}
+                      {pubPrice?.wholesaleCompactLabel && (
+                        <p className="text-[11px] text-ink-secondary mt-0.5 tabular-nums">
+                          Bulk: {pubPrice.wholesaleCompactLabel}
+                        </p>
+                      )}
                       {outOfStock && (
                         <p className="text-[11px] font-semibold text-red-700 mt-1">
                           Currently Out of Stock — remove before checkout
@@ -227,7 +232,7 @@ export function PublicCartDrawer({ isOpen, onClose }: PublicCartDrawerProps) {
         {cart.length > 0 && (
           <div className="p-5 border-t border-hairline bg-offwhite/70 space-y-3 shrink-0">
             <p className="text-[12px] text-ink-secondary leading-relaxed">
-              Your cart is saved automatically. Final currency (GHS / USD), wholesale tier rates, and delivery options apply at checkout based on your account tier.
+              Your cart is saved automatically. Wholesale volume discounts apply automatically at checkout — no account required.
             </p>
 
             {isLoggedIn && !isAdmin ? (
@@ -251,21 +256,32 @@ export function PublicCartDrawer({ isOpen, onClose }: PublicCartDrawerProps) {
             ) : (
               <div className="space-y-2">
                 <Link
-                  href="/login?redirect=/portal/checkout"
+                  href="/checkout"
                   onClick={onClose}
                   className="w-full bg-forest hover:bg-forest-dark text-white text-[13.5px] font-semibold py-2.5 px-4 rounded transition-colors inline-flex items-center justify-center gap-2 shadow-xs"
                 >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Sign In to Checkout</span>
+                  <span>Proceed to Checkout</span>
+                  <ArrowRight className="w-4 h-4" />
                 </Link>
-                <Link
-                  href="/register?redirect=/portal/checkout"
-                  onClick={onClose}
-                  className="w-full bg-white hover:bg-offwhite text-forest border border-forest text-[13px] font-semibold py-2 px-4 rounded transition-colors inline-flex items-center justify-center gap-2"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Create Account to Checkout</span>
-                </Link>
+                <div className="flex items-center justify-center gap-3 pt-0.5 text-[12px]">
+                  <Link
+                    href="/login?redirect=/portal/checkout"
+                    onClick={onClose}
+                    className="text-ink-secondary hover:text-forest font-medium inline-flex items-center gap-1 transition-colors"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>Company Sign In</span>
+                  </Link>
+                  <span className="text-hairline">|</span>
+                  <Link
+                    href="/register?redirect=/portal/checkout"
+                    onClick={onClose}
+                    className="text-ink-secondary hover:text-forest font-medium inline-flex items-center gap-1 transition-colors"
+                  >
+                    <UserPlus className="w-3 h-3" />
+                    <span>Register Company</span>
+                  </Link>
+                </div>
               </div>
             )}
 

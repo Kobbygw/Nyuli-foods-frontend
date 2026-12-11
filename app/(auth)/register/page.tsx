@@ -59,7 +59,15 @@ export default function RegisterPage() {
   useEffect(() => {
     if (user?.id && user?.email) {
       if (hasValidClientSession()) {
-        const target = user.role === 'admin' ? '/admin/dashboard' : '/portal/dashboard';
+        const rawRedirect =
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('redirect') || ''
+            : '';
+        const target = isSafeInternalRedirect(rawRedirect, user.role)
+          ? rawRedirect
+          : user.role === 'admin'
+          ? '/admin/dashboard'
+          : '/portal/dashboard';
         router.replace(target);
       } else {
         clearLocalAuthState();

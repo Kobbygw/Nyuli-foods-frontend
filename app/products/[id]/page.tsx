@@ -88,14 +88,13 @@ async function ProductDetailContent({ id }: { id: string }) {
       : 'https://schema.org/InStock';
 
   const isQuoteOnly = (product.price_mode || '').trim().toLowerCase() === 'request a quote';
-  const publicOfferPrice =
-    product.show_price_public && !isQuoteOnly
-      ? product.price_usd && product.price_usd > 0
-        ? { price: product.price_usd.toFixed(2), priceCurrency: 'USD' }
-        : product.price_ghs && product.price_ghs > 0
-          ? { price: product.price_ghs.toFixed(2), priceCurrency: 'GHS' }
-          : {}
-      : {};
+  const publicOfferPrice = !isQuoteOnly
+    ? product.price_usd && product.price_usd > 0
+      ? { price: product.price_usd.toFixed(2), priceCurrency: 'USD' }
+      : product.price_ghs && product.price_ghs > 0
+        ? { price: product.price_ghs.toFixed(2), priceCurrency: 'GHS' }
+        : {}
+    : {};
 
   const productJsonLd = {
     '@context': 'https://schema.org',
@@ -138,19 +137,31 @@ async function ProductDetailContent({ id }: { id: string }) {
 
   const pricingUnit = product.pricing_unit || 'kg';
   const publicPriceParts: string[] = [];
-  if (product.show_price_public) {
+  const wholesalePriceParts: string[] = [];
+  if (!isQuoteOnly) {
     if (typeof product.price_ghs === 'number' && product.price_ghs > 0) {
       publicPriceParts.push(`${formatMoney(product.price_ghs, 'GHS')} / ${pricingUnit}`);
     }
     if (typeof product.price_usd === 'number' && product.price_usd > 0) {
       publicPriceParts.push(`${formatMoney(product.price_usd, 'USD')} / ${pricingUnit}`);
     }
+    if (typeof product.wholesale_min_cartons === 'number' && product.wholesale_min_cartons > 0) {
+      if (typeof product.wholesale_price_ghs === 'number' && product.wholesale_price_ghs > 0) {
+        wholesalePriceParts.push(
+          `${formatMoney(product.wholesale_price_ghs, 'GHS')}/${pricingUnit} (${product.wholesale_min_cartons}+ cartons)`
+        );
+      }
+      if (typeof product.wholesale_price_usd === 'number' && product.wholesale_price_usd > 0) {
+        wholesalePriceParts.push(
+          `${formatMoney(product.wholesale_price_usd, 'USD')}/${pricingUnit} (${product.wholesale_min_cartons}+ cartons)`
+        );
+      }
+    }
   }
   const pricingDisplayValue =
     publicPriceParts.length > 0
-      ? publicPriceParts.join(' · ')
-      : (product.price_mode || '').trim().toLowerCase() === 'calculated'
-      ? 'Sign in for Pricing'
+      ? publicPriceParts.join(' · ') +
+        (wholesalePriceParts.length > 0 ? ` — Bulk: ${wholesalePriceParts.join(' · ')}` : '')
       : product.price_mode || 'Request a Quote';
 
   const specRows = [

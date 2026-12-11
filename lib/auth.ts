@@ -2,6 +2,7 @@
 
 import { api } from './api';
 import { usePlatformStore } from './store';
+import { getBrowserAccessToken } from './token';
 import { emptyUser } from '@/types';
 
 export const SESSION_EXPIRED_EVENT = 'nyuli:session-expired';
@@ -44,26 +45,8 @@ export function isSafeInternalRedirect(path: string, role?: string): boolean {
   }
 }
 
-function readCookieToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  const fromCookie = document.cookie
-    .split('; ')
-    .find((row) => row.startsWith('nyuli_access_token='))
-    ?.split('=')[1];
-  return fromCookie || null;
-}
-
 export function getClientAccessToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  const fromCookie = readCookieToken();
-  if (fromCookie) return fromCookie;
-  try {
-    const fromSession = sessionStorage.getItem('nyuli_access_token');
-    if (fromSession) return fromSession;
-  } catch {
-    // Non-blocking
-  }
-  return localStorage.getItem('nyuli_access_token') || null;
+  return getBrowserAccessToken();
 }
 
 export function isJwtExpired(token: string, skewSeconds = 5): boolean {

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { usePlatformStore } from '@/lib/store';
 import { getBuyerCapabilities } from '@/lib/buyer-capabilities';
@@ -17,7 +17,6 @@ import { ArrowLeft, Check, ShoppingCart, Send, Package, Loader2 } from 'lucide-r
 
 export default function ProductDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const id = params?.id as string;
 
   const { products, buyers, user, addToCartWithQty } = usePlatformStore();

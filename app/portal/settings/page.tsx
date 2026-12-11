@@ -100,37 +100,6 @@ export default function BuyerSettingsPage() {
     }
   };
 
-  const [notifPrefs, setNotifPrefs] = useState({
-    orderProforma: true,
-    dispatchMilestones: true,
-    tradeDocs: true,
-    paymentReceipts: true,
-  });
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('nyuli_buyer_notif_prefs');
-      if (saved) {
-        setNotifPrefs((prev) => ({ ...prev, ...JSON.parse(saved) }));
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
-  const toggleNotifPref = (key: keyof typeof notifPrefs) => {
-    setNotifPrefs((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        localStorage.setItem('nyuli_buyer_notif_prefs', JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
-      showToast('Notification preference saved.');
-      return next;
-    });
-  };
-
   // Profile Form State
   const [company, setCompany] = useState(buyer?.company || '');
   const [contact, setContact] = useState(buyer?.contact || '');
@@ -989,52 +958,42 @@ export default function BuyerSettingsPage() {
         </div>
       )}
 
-      {/* 4. Trade Alert & Notification Preferences */}
+      {/* 4. Automated Operational Trade Alerts */}
       <div className="bg-white border border-hairline rounded p-6 shadow-xs">
-        <div className="flex items-center gap-2 mb-4">
-          <Bell className="w-4 h-4 text-forest" />
-          <h3 className="font-heading font-semibold text-[16px] text-ink">
-            Trade Alert &amp; Dispatch Notifications
-          </h3>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-forest" />
+            <h3 className="font-heading font-semibold text-[16px] text-ink">
+              Operational Trade &amp; Dispatch Alerts
+            </h3>
+          </div>
+          <span className="text-[11px] font-semibold text-forest bg-sage/60 border border-forest/15 px-2.5 py-0.5 rounded-full">
+            Always Active
+          </span>
         </div>
-        <div className="space-y-3 text-[13.5px]">
-          <label className="flex items-center justify-between cursor-pointer py-1 border-b border-hairline/60">
-            <span>Order Acceptance &amp; Proforma Invoice Alerts</span>
-            <input
-              type="checkbox"
-              checked={notifPrefs.orderProforma}
-              onChange={() => toggleNotifPref('orderProforma')}
-              className="accent-forest"
-            />
-          </label>
-          <label className="flex items-center justify-between cursor-pointer py-1 border-b border-hairline/60">
-            <span>Cold-Chain Dispatch &amp; Live Transit Milestone Updates</span>
-            <input
-              type="checkbox"
-              checked={notifPrefs.dispatchMilestones}
-              onChange={() => toggleNotifPref('dispatchMilestones')}
-              className="accent-forest"
-            />
-          </label>
-          <label className="flex items-center justify-between cursor-pointer py-1 border-b border-hairline/60">
-            <span>Phytosanitary, Waybill &amp; Delivery Note Availability</span>
-            <input
-              type="checkbox"
-              checked={notifPrefs.tradeDocs}
-              onChange={() => toggleNotifPref('tradeDocs')}
-              className="accent-forest"
-            />
-          </label>
-          <label className="flex items-center justify-between cursor-pointer py-1">
-            <span>Deposit Confirmation &amp; Final Payment Receipts</span>
-            <input
-              type="checkbox"
-              checked={notifPrefs.paymentReceipts}
-              onChange={() => toggleNotifPref('paymentReceipts')}
-              className="accent-forest"
-            />
-          </label>
-        </div>
+        <p className="text-[12.5px] text-ink-secondary mb-3.5 leading-relaxed">
+          Transactional notifications are automatically dispatched to{' '}
+          <strong className="text-ink">{user.email || 'your account email'}</strong> and your
+          in-portal inbox for every commercial lifecycle event:
+        </p>
+        <ul className="space-y-2 text-[13px] text-ink-secondary">
+          <li className="flex items-center justify-between py-1.5 border-b border-hairline/60">
+            <span className="text-ink">Order Acceptance &amp; Proforma Invoice Alerts</span>
+            <span className="text-[11.5px] font-medium text-forest">Email + Portal</span>
+          </li>
+          <li className="flex items-center justify-between py-1.5 border-b border-hairline/60">
+            <span className="text-ink">Cold-Chain Dispatch &amp; Live Transit Milestone Updates</span>
+            <span className="text-[11.5px] font-medium text-forest">Email + Portal</span>
+          </li>
+          <li className="flex items-center justify-between py-1.5 border-b border-hairline/60">
+            <span className="text-ink">Phytosanitary, Waybill &amp; Delivery Note Availability</span>
+            <span className="text-[11.5px] font-medium text-forest">Email + Portal</span>
+          </li>
+          <li className="flex items-center justify-between py-1.5">
+            <span className="text-ink">Deposit Confirmation &amp; Final Payment Receipts</span>
+            <span className="text-[11.5px] font-medium text-forest">Email + Portal</span>
+          </li>
+        </ul>
       </div>
 
       {/* 5. Session & Security */}

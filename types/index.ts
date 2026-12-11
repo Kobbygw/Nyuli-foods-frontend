@@ -105,6 +105,9 @@ export type OrderStatusLabel =
 export interface Order {
   id: string;
   buyerId: string;
+  isGuest?: boolean;
+  guestEmail?: string;
+  trackingCode?: string;
   buyerCompany: string;
   buyerPoNumber?: string;
   buyerAccountType?: AccountType;
@@ -144,9 +147,92 @@ export interface Order {
   timeline: TimelineEvent[];
 }
 
+export interface PublicTelemetrySummary {
+  id: string;
+  carrier: string;
+  vessel: string;
+  route: string;
+  reeferTemp: string;
+  eta: string;
+  status: string;
+  timestamp: string;
+}
+
+export interface PublicTrackedOrder {
+  orderId: string;
+  trackingCode: string;
+  isGuest: boolean;
+  statusLabel: OrderStatusLabel;
+  milestoneIndex: MilestoneIndex;
+  marketType: MarketType;
+  currency: CurrencyType;
+  orderDate: string;
+  buyerAccountType: AccountType;
+  contactName: string;
+  buyerCompany: string;
+  maskedEmail: string;
+  maskedPhone: string;
+  destination: string;
+  region: string;
+  city: string;
+  country: string;
+  deliveryMethod: string;
+  incoterm: string;
+  paymentStatus: PaymentStatus;
+  orderTotal: string;
+  amountPaid: string;
+  balance: string;
+  subtotalAmount?: number | null;
+  totalAmount?: number | null;
+  paidAmount: number;
+  balanceAmount?: number | null;
+  paymentRef: string;
+  paymentDate: string;
+  paymentMethodUsed: string;
+  lineItems: OrderLineItem[];
+  logistics: LogisticsDetails;
+  timeline: TimelineEvent[];
+  telemetry: PublicTelemetrySummary[];
+  paystackEligible: boolean;
+}
+
+export interface GuestCheckoutPayload {
+  contact_name: string;
+  email: string;
+  phone: string;
+  company?: string;
+  market_type: MarketType;
+  country?: string;
+  region?: string;
+  city?: string;
+  digital_address?: string;
+  shipping_address?: string;
+  destination?: string;
+  delivery_method?: string;
+  shipping_notes?: string;
+  items: Array<{ product_id: string; cartons: number }>;
+  website_hp?: string;
+}
+
+export interface GuestCheckoutResult {
+  orderId: string;
+  trackingCode: string;
+  currency: CurrencyType;
+  orderTotal: string;
+  totalAmount?: number | null;
+  paymentStatus: PaymentStatus;
+  paystackEligible: boolean;
+  order: PublicTrackedOrder;
+}
+
 export type ProductAvailability = 'In Stock' | 'Seasonal' | 'Out of Stock';
 
-export type PackagingType = 'Bulk Cartons' | 'Custom Packaging';
+export type PackagingType =
+  | 'Bulk Cartons'
+  | 'Vacuum Packs'
+  | 'Retail Pouches'
+  | 'Food Service Bags'
+  | 'Custom Packaging';
 
 export interface Product {
   id: string;

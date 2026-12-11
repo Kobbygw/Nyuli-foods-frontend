@@ -1,7 +1,14 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import HomePageClient from '@/components/public/HomePageClient';
-import { DEFAULT_SEO_DESCRIPTION, SITE_NAME, SITE_URL } from '@/lib/seo';
+import {
+  DEFAULT_SEO_DESCRIPTION,
+  SITE_NAME,
+  SITE_URL,
+  fetchPublicProductsForSEO,
+  fetchPublicSiteContentForSEO,
+} from '@/lib/seo';
+import { transformProduct } from '@/lib/transformers';
 
 export const metadata: Metadata = {
   title: 'NYULI Foods — Ghanaian Agricultural Processing, Wholesale & Export',
@@ -18,6 +25,24 @@ export const metadata: Metadata = {
   },
 };
 
+async function HomePageLoader() {
+  const [rawProducts, initialSiteContent] = await Promise.all([
+    fetchPublicProductsForSEO(),
+    fetchPublicSiteContentForSEO(),
+  ]);
+  const initialProducts = rawProducts.map(transformProduct);
+  return (
+    <HomePageClient
+      initialProducts={initialProducts}
+      initialSiteContent={initialSiteContent}
+    />
+  );
+}
+
 export default function HomePage() {
-  return <HomePageClient />;
+  return (
+    <Suspense fallback={<HomePageClient />}>
+      <HomePageLoader />
+    </Suspense>
+  );
 }

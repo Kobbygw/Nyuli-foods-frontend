@@ -231,25 +231,31 @@ export default function AdminContentPage() {
     }
   };
 
-  // Section Reset Dispatcher
-  const handleResetCurrentTab = async () => {
-    if (
-      !confirm(
-        `Are you sure you want to reset "${activeTab}" back to factory production defaults? Any unsaved edits will be discarded.`
-      )
-    ) {
-      return;
-    }
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
 
-    setResettingSection(activeTab);
-    try {
-      await resetSiteSection(activeTab);
-      showToast(`Section "${activeTab}" restored to factory defaults.`);
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to reset section.', 'error');
-    } finally {
-      setResettingSection(null);
-    }
+  // Section Reset Dispatcher
+  const handleResetCurrentTab = () => {
+    setPendingConfirm({
+      title: 'Reset Section to Defaults',
+      message: `Are you sure you want to reset "${activeTab}" back to factory production defaults? Any unsaved edits will be discarded.`,
+      confirmLabel: 'Reset Section',
+      onConfirm: async () => {
+        setResettingSection(activeTab);
+        try {
+          await resetSiteSection(activeTab);
+          showToast(`Section "${activeTab}" restored to factory defaults.`);
+        } catch (err: any) {
+          showToast(err?.message || 'Failed to reset section.', 'error');
+        } finally {
+          setResettingSection(null);
+        }
+      },
+    });
   };
 
   // Crop Modal Actions
@@ -325,14 +331,18 @@ export default function AdminContentPage() {
   };
 
   const handleDeleteCrop = (cropId: string, cropName: string) => {
-    if (!confirm(`Are you sure you want to remove "${cropName}" from the crop calendar?`)) {
-      return;
-    }
-    setSeasonalForm((prev) => ({
-      ...prev,
-      crops: prev.crops.filter((c) => c.id !== cropId),
-    }));
-    showToast(`Removed "${cropName}" from seasonal calendar.`);
+    setPendingConfirm({
+      title: 'Remove Crop from Calendar',
+      message: `Are you sure you want to remove "${cropName}" from the crop calendar?`,
+      confirmLabel: 'Remove Crop',
+      onConfirm: () => {
+        setSeasonalForm((prev) => ({
+          ...prev,
+          crops: prev.crops.filter((c) => c.id !== cropId),
+        }));
+        showToast(`Removed "${cropName}" from seasonal calendar.`);
+      },
+    });
   };
 
   const currentSectionMeta = siteContent[activeTab];
@@ -1428,6 +1438,41 @@ export default function AdminContentPage() {
           </form>
         </Modal>
       )}
+
+      <Modal
+        isOpen={pendingConfirm !== null}
+        onClose={() => setPendingConfirm(null)}
+        title={pendingConfirm?.title || 'Confirm Action'}
+        maxWidth="sm"
+      >
+        {pendingConfirm && (
+          <div className="space-y-4">
+            <p className="text-[13.5px] text-ink-secondary leading-relaxed">
+              {pendingConfirm.message}
+            </p>
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-hairline">
+              <button
+                type="button"
+                onClick={() => setPendingConfirm(null)}
+                className="border border-hairline hover:bg-offwhite px-4 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const action = pendingConfirm.onConfirm;
+                  setPendingConfirm(null);
+                  await action();
+                }}
+                className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer"
+              >
+                {pendingConfirm.confirmLabel}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

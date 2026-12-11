@@ -73,6 +73,12 @@ export async function middleware(request: NextRequest) {
 
   if (token) {
     const payload = parseJwtPayload(token);
+    if (!edgeJwtSecret && process.env.NODE_ENV === 'production') {
+      console.error(
+        '[NYULI-MIDDLEWARE] CRITICAL: JWT_SECRET_KEY is not configured in production. ' +
+          'Edge middleware is failing closed and rejecting session cookies until JWT_SECRET_KEY is set.'
+      );
+    }
     const sigValid = edgeJwtSecret
       ? await verifyJwtSignatureHs256(token, edgeJwtSecret)
       : process.env.NODE_ENV !== 'production';

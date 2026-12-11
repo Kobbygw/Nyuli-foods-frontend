@@ -80,6 +80,33 @@ export async function fetchPublicProductsForSEO(): Promise<PublicProductDTO[]> {
   }
 }
 
+export interface PublicSiteSectionDTO {
+  key: string;
+  title?: string;
+  subtitle?: string;
+  content_data?: Record<string, unknown>;
+  is_published?: boolean;
+  updated_at?: string;
+}
+
+export async function fetchPublicSiteContentForSEO(): Promise<Record<string, PublicSiteSectionDTO>> {
+  const res = await fetchWithColdStartRetry(`${API_V1_URL}/content`, 300, 2);
+  if (!res || !res.ok) return {};
+  try {
+    const data = await res.json();
+    if (!Array.isArray(data)) return {};
+    const map: Record<string, PublicSiteSectionDTO> = {};
+    for (const item of data) {
+      if (item && typeof item.key === 'string') {
+        map[item.key] = item as PublicSiteSectionDTO;
+      }
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
 export async function fetchPublicProductSEO(id: string): Promise<PublicProductFetchResult> {
   const res = await fetchWithColdStartRetry(
     `${API_V1_URL}/products/${encodeURIComponent(id)}`,

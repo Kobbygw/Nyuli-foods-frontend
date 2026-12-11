@@ -85,32 +85,35 @@ export function formatProductRateSummary(
 export function formatPublicProductPricing(product: Product): {
   hasPublicPrice: boolean;
   compactLabel: string | null;
+  wholesaleCompactLabel: string | null;
   ghs: ReturnType<typeof formatProductRateSummary>;
   usd: ReturnType<typeof formatProductRateSummary>;
   fallbackLabel: string;
 } {
-  const ghs = formatProductRateSummary(product, 'GHS');
-  const usd = formatProductRateSummary(product, 'USD');
-  const canShowPublic = Boolean(product.showPricePublic);
+  const ghs = formatProductRateSummary(product, 'GHS', true);
+  const usd = formatProductRateSummary(product, 'USD', true);
+  const isQuoteOnly = (product.priceMode || '').trim().toLowerCase() === 'request a quote';
 
-  if (canShowPublic && (ghs.unitRateLabel || usd.unitRateLabel)) {
+  if (!isQuoteOnly && (ghs.unitRateLabel || usd.unitRateLabel)) {
     const parts = [ghs.unitRateLabel, usd.unitRateLabel].filter(Boolean) as string[];
+    const bulkParts = [ghs.wholesaleLabel, usd.wholesaleLabel].filter(Boolean) as string[];
     return {
       hasPublicPrice: true,
       compactLabel: parts.join(' · '),
+      wholesaleCompactLabel: bulkParts.length > 0 ? bulkParts.join(' · ') : null,
       ghs,
       usd,
       fallbackLabel: '',
     };
   }
 
-  const isCalculatedMode = (product.priceMode || '').trim().toLowerCase() === 'calculated';
   return {
     hasPublicPrice: false,
     compactLabel: null,
+    wholesaleCompactLabel: null,
     ghs,
     usd,
-    fallbackLabel: isCalculatedMode ? 'Sign in for Pricing' : product.priceMode || 'Request a Quote',
+    fallbackLabel: product.priceMode || 'Request a Quote',
   };
 }
 
@@ -169,7 +172,7 @@ export function calculateProductLine(
   }
 
   const pricePerCarton = Math.round(effectiveUnitPrice * unitsPerCarton * 100) / 100;
-  const lineTotal = Math.round(pricePerCarton * qty * 100) / 100;
+  const lineTotal = Math.round(effectiveUnitPrice * totalUnits * 100) / 100;
 
   return {
     productId: product.id,

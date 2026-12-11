@@ -176,14 +176,21 @@ export default function OrderTrackingPage() {
     if (!id) return;
     setSyncing(true);
     try {
-      const refreshed = await api.orders.get(id);
+      const [refreshed, txs] = await Promise.all([
+        api.orders.get(id),
+        api.payments.listForOrder(id).catch(() => null),
+        usePlatformStore.getState().syncFromBackend(true),
+      ]);
       if (refreshed) {
         setFetchedOrder(refreshed);
         usePlatformStore.setState((state) => ({
           orders: state.orders.map((o) => (o.id === refreshed.id ? refreshed : o)),
         }));
       }
-      showToast('Order status refreshed.');
+      if (txs) {
+        setTransactions(txs);
+      }
+      showToast('Order status, documents, and payment history refreshed.');
     } catch {
       showToast('Failed to refresh order details.', 'error');
     } finally {

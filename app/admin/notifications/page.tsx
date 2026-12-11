@@ -49,7 +49,7 @@ export default function AdminNotificationsPage() {
           adminNotifs.map((n) => (
             <Link
               key={n.id}
-              href={n.route}
+              href={n.route || '/admin/dashboard'}
               onClick={() => markNotificationRead(n.id)}
               className={cn(
                 'block p-5 hover:bg-offwhite transition-colors',

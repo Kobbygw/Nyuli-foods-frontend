@@ -670,6 +670,11 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-forest bg-sage/70 px-1.5 py-0.5 rounded">
                           {rowProfile.shortBadge}
                         </span>
+                        {o.isGuest && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                            Guest
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-ink-secondary tabular-nums">
                         {o.orderDate} &bull;{' '}
@@ -788,12 +793,11 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
       </div>
 
       {/* 6. Tier-Aware "Create Order" Modal (Live DB Driven) */}
-      {isCreateOpen && (
-        <Modal
-          isOpen={isCreateOpen}
-          onClose={() => setIsCreateOpen(false)}
-          title="Create Order / Consignment"
-        >
+      <Modal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        title="Create Order / Consignment"
+      >
           <form onSubmit={handleCreateOrder} className="space-y-4">
             <div>
               <label className="block text-[12.5px] font-medium text-ink mb-1">
@@ -1005,8 +1009,7 @@ function AdminOrdersContent({ initialQuery }: { initialQuery: string }) {
               </button>
             </div>
           </form>
-        </Modal>
-      )}
+      </Modal>
     </div>
   );
 }

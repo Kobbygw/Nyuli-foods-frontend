@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useId, useState, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -19,6 +19,7 @@ export function Modal({
   children,
   maxWidth = 'md',
 }: ModalProps) {
+  const titleId = useId();
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isActive, setIsActive] = useState(false);
 
@@ -90,7 +91,7 @@ export function Modal({
       )}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
     >
       {/* 1. Backdrop Overlay with smooth Fade transition */}
       <div
@@ -116,7 +117,7 @@ export function Modal({
         {/* Sticky Header with Title and Close Button */}
         <div className="px-5 sm:px-6 py-3.5 sm:py-4 border-b border-hairline flex items-center justify-between gap-4 shrink-0 bg-white/95 backdrop-blur-xs">
           <h3
-            id="modal-title"
+            id={titleId}
             className="font-heading font-semibold text-[16px] sm:text-[17px] text-ink truncate pr-2"
           >
             {isOpen ? title : displayTitleRef.current}

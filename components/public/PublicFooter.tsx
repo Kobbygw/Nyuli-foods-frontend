@@ -71,6 +71,11 @@ export function PublicFooter() {
               </p>
               <ul className="space-y-2 text-[13.5px] text-white/75">
                 <li>
+                  <Link href="/track" className="hover:text-white transition-colors">
+                    Track Your Order
+                  </Link>
+                </li>
+                <li>
                   <Link href="/login" className="hover:text-white transition-colors flex items-center gap-1.5">
                     <span>Buyer Portal Login</span>
                     <ExternalLink className="w-3.5 h-3.5 text-white/40" />
